@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repo is
 
-Personal Claude Code content: skills, slash commands, subagents, helper scripts and one hook. No build, no test suite. Everything is installed by symlink, so an edit here is live at once in `~/.claude/` (and `~/.agents/skills/`).
+Personal Claude Code content: skills, slash commands, subagents, helper scripts and two hooks. No build, no test suite. Everything is installed by symlink, so an edit here is live at once in `~/.claude/` (and `~/.agents/skills/`).
 
 ```bash
 scripts/link.sh --dry-run   # preview links
@@ -22,6 +22,7 @@ Run `link.sh` again after you add a new top-level entry (new skill dir, command,
 | `agents/*.md` | `~/.claude/agents/` | `pr-review-*` subagents launched by the review commands |
 | `bin/*` | `~/.claude/bin/` | Python/bash helpers the commands call by absolute path `~/.claude/bin/...` |
 | `hooks/ro_bash_guard.py` | `~/.claude/hooks/` | PreToolUse guard |
+| `hooks/evolver_gene_nudge.py` | `~/.claude/hooks/` | Stop hook that nudges the agent to offer saving a lesson as an evolver Gene. Wired per project from `.claude/settings.local.json`, never globally. |
 | `rules/*.md` | `~/.claude/rules/` | Global rules loaded every session. Only rules written here; third-party rule sets (e.g. everything-claude-code `common/`) stay outside this repo. |
 | `global/CLAUDE.md` | `~/.claude/CLAUDE.md` | Global instructions. Public: no emails, account ids, private repo names or paths. Private context goes in memory or a private repo. |
 | `crew/LINEAR-PROFILES.example.md` | not linked | Template for `~/.agents/crew/LINEAR-PROFILES.md` (untracked, holds real Linear ids) used by `wayfinder-crew`, `to-spec-crew`, `to-tickets-crew`, `octa` |
