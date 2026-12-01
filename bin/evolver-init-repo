@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""Wire Evolver into one repo at Claude Code's local scope (only you, only this repo, never committed).
+
+Does what `evolver setup-hooks` does, minus the shared files it writes:
+  1. registers the evolver MCP server with `claude mcp add --scope local`
+  2. merges the SessionStart / UserPromptSubmit / Stop hooks into .claude/settings.local.json
+  3. appends the "Evolver Genes" section to CLAUDE.local.md
+
+Every step is idempotent: run it again and it changes nothing. Existing settings are kept.
+
+Usage: evolver-init-repo [REPO] [--dry-run]     (REPO defaults to the current git repo)
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+MCP_NAME = "evolver"
+MCP_COMMAND = [
+    "/opt/homebrew/bin/node",
+    "/opt/homebrew/lib/node_modules/@evomap/evolver/node_modules/@evomap/evolver-mcp/dist/stdio.js",
+]
+
+HOOKS: dict[str, dict[str, Any]] = {
+    "SessionStart": {
+        "type": "command",
+        "command": "evolver inject session-start --hook-stdin",
+        "statusMessage": "Loading Evolver memory",
+    },
+    "UserPromptSubmit": {
+        "type": "command",
+        "command": "evolver inject prompt-recall --hook-stdin",
+        "timeout": 5,
+        "statusMessage": "Loading Evolver memory",
+    },
+    "Stop": {
+        "type": "command",
+        "command": "python3 ~/.claude/hooks/evolver_gene_nudge.py",
+        "timeout": 5,
+    },
+}
+
+GENES_HEADING = "## Evolver Genes: offer, don't wait to be asked"
+GENES_SECTION = f"""{GENES_HEADING}
+
+Act like a chief of staff: when work yields a lesson worth keeping, offer to save it as an evolver Gene. I should
+not have to remember. Good moments: a bug fixed and proven by a test, a round of PR review comments handled, a problem
+that took several tries, or a correction I gave you. A Stop hook (`~/.claude/hooks/evolver_gene_nudge.py`) also nudges
+after commits and passing tests; the judgement is still yours.
+
+- Offer in one sentence: what was learned and why it is worth keeping. Then ask. Never save without a yes.
+- Keep only reusable strategy (how to approach this kind of problem next time), not a log of what happened. Team
+  decisions and incidents belong in Elsemem, not in a Gene.
+- On yes, call `evolver_distill_conversation` with `persist=true`, `publish=false`, concrete `signals`, `strategy`,
+  and the command that proved it in `validation`. If it returns only a draft, fall back to
+  `evolver distill --category <c> --signals <s1,s2> --strategy "<step1; step2>" --summary "<t>"`. Never publish to the Hub.
+- At most two offers per session. Once I decline a lesson, do not offer it again.
+"""
+
+
+def repo_root(start: Path) -> Path:
+    out = subprocess.run(
+        ["git", "-C", str(start), "rev-parse", "--show-toplevel"], capture_output=True, text=True
+    )
+    if out.returncode != 0:
+        sys.exit(f"not a git repo: {start}")
+    return Path(out.stdout.strip())
+
+
+def mcp_registered(root: Path) -> bool:
+    claude_json = Path.home() / ".claude.json"
+    if not claude_json.exists():
+        return False
+    data = json.loads(claude_json.read_text())
+    servers = data.get("projects", {}).get(str(root), {}).get("mcpServers", {})
+    return MCP_NAME in servers
+
+
+def ensure_mcp(root: Path, dry_run: bool) -> str:
+    if mcp_registered(root):
+        return "MCP: already registered (local scope)"
+    if shutil.which("claude") is None:
+        return "MCP: SKIPPED, `claude` CLI not on PATH"
+    if dry_run:
+        return "MCP: would run `claude mcp add --scope local evolver ...`"
+    cmd = ["claude", "mcp", "add", "--scope", "local", MCP_NAME, "--", *MCP_COMMAND]
+    out = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
+    if out.returncode != 0:
+        return f"MCP: FAILED: {out.stderr.strip() or out.stdout.strip()}"
+    return "MCP: registered (local scope)"
+
+
+def has_command(entries: list[Any], command: str) -> bool:
+    return any(
+        isinstance(h, dict) and h.get("command") == command
+        for e in entries
+        if isinstance(e, dict)
+        for h in e.get("hooks", [])
+    )
+
+
+def ensure_hooks(root: Path, dry_run: bool) -> str:
+    path = root / ".claude" / "settings.local.json"
+    data: dict[str, Any] = json.loads(path.read_text()) if path.exists() else {}
+    hooks = dict(data.get("hooks", {}))
+    added = []
+    for event, hook in HOOKS.items():
+        entries = list(hooks.get(event, []))
+        if has_command(entries, hook["command"]):
+            continue
+        hooks[event] = [*entries, {"hooks": [hook]}]
+        added.append(event)
+    if not added:
+        return "hooks: already present"
+    if dry_run:
+        return f"hooks: would add {', '.join(added)} to {path}"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps({**data, "hooks": hooks}, indent=2) + "\n")
+    return f"hooks: added {', '.join(added)}"
+
+
+def ensure_genes_section(root: Path, dry_run: bool) -> str:
+    path = root / "CLAUDE.local.md"
+    text = path.read_text() if path.exists() else ""
+    if GENES_HEADING in text:
+        return "CLAUDE.local.md: Genes section already present"
+    if dry_run:
+        return f"CLAUDE.local.md: would append Genes section to {path}"
+    prefix = text.rstrip("\n") + "\n\n" if text.strip() else ""
+    path.write_text(prefix + GENES_SECTION)
+    return "CLAUDE.local.md: appended Genes section"
+
+
+def ignore_warnings(root: Path) -> list[str]:
+    warnings = []
+    for rel in (".claude/settings.local.json", "CLAUDE.local.md"):
+        ignored = subprocess.run(
+            ["git", "-C", str(root), "check-ignore", "-q", rel], capture_output=True
+        )
+        if ignored.returncode != 0:
+            warnings.append(f"WARNING: {rel} is not gitignored; add it to .gitignore before committing")
+    return warnings
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("repo", nargs="?", default=".", help="repo path (default: current dir)")
+    parser.add_argument("--dry-run", action="store_true", help="report what would change, write nothing")
+    args = parser.parse_args()
+
+    root = repo_root(Path(args.repo).expanduser().resolve())
+    print(f"repo: {root}")
+    for line in (
+        ensure_mcp(root, args.dry_run),
+        ensure_hooks(root, args.dry_run),
+        ensure_genes_section(root, args.dry_run),
+        *ignore_warnings(root),
+    ):
+        print(line)
+    if not args.dry_run:
+        print("restart Claude Code in this repo to load the hooks and MCP server")
+
+
+if __name__ == "__main__":
+    main()
