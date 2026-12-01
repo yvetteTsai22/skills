@@ -44,4 +44,4 @@ One table per PR, then the notes:
 |---|---|---|
 | short gist | resolved | sha, file:line; author reply quoted, or "no reply" |
 
-End with what is still on the author: open and partial items, unresolved threads that can now be resolved, follow-ups promised but not yet filed. For a stack, run the steps per PR in one subagent each, then merge the tables. Pick a lean subagent type: Bash plus file reads, no MCP tools (on Claude Code, `cavecrew-investigator`; a general-purpose agent loads every MCP schema).
+End with what is still on the author: open and partial items, unresolved threads that can now be resolved, follow-ups promised but not yet filed. The last line is a recommendation to the user, in the report only: **Approve** (every comment resolved, moved, or pushed back with an argument that holds; CI green) or **Not yet**, with the item that blocks it. The user decides and acts on GitHub. For a stack, run the steps per PR in one subagent each, then merge the tables. Pick a lean subagent type: Bash plus file reads, no MCP tools (on Claude Code, `cavecrew-investigator`; a general-purpose agent loads every MCP schema).
