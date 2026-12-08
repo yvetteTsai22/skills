@@ -9,11 +9,11 @@ Every comment you left on a PR gets a **verdict** backed by evidence from the PR
 
 ## Steps
 
-1. **Find your threads.** Your login is `gh api user --jq .login`. Inline comments and their replies come from `gh api --paginate repos/O/R/pulls/N/comments`: a reply carries `in_reply_to_id` pointing at the thread's first comment, and `original_commit_id` is the commit you commented on. Keep every thread whose first comment is yours. Also read your top-level review bodies (`gh api repos/O/R/pulls/N/reviews`) for findings that are not inline. Done when every comment of yours has a row.
+1. **Find your threads.** Your login is `gh api user --jq .login`. Inline comments and their replies come from `gh api --paginate repos/O/R/pulls/N/comments`: a reply carries `in_reply_to_id` pointing at the thread's first comment, and `original_commit_id` is the commit you commented on. Keep every thread whose first comment is yours. Also read your top-level review bodies (`gh api repos/O/R/pulls/N/reviews`) and your PR conversation comments (`gh api --paginate repos/O/R/issues/N/comments`): `/pr-review` posts its `### Code review` findings there, and each numbered finding gets its own row; the author's answer is usually a later conversation comment. Done when every comment of yours in all three sources has a row.
 
-2. **Read the author's answer.** Every reply after yours in the thread: a "fixed in <sha>", a pushback, a question. A reply is evidence, never the verdict: check the claimed sha.
+2. **Read the author's answer.** Every reply after yours in the thread: a "fixed in <sha>", a pushback, a question. A reply is evidence, never the verdict: check the claimed sha, and open any ticket the reply says it edited or filed.
 
-3. **Find the fix.** Compare the comment's `originalCommit` with the current head. When the branch was rebased (`gh api repos/O/R/compare/OLD...HEAD` shows `diverged`), lower stack rungs get mixed into the compare: list commits that touch the commented file (`gh api 'repos/O/R/commits?sha=HEAD&path=FILE'`) and read the current file around the moved line instead.
+3. **Find the fix.** Compare the comment's `originalCommit` with the current head. When the branch was rebased (`gh api repos/O/R/compare/OLD...HEAD` shows `diverged`), lower stack rungs get mixed into the compare: list commits that touch the commented file (`gh api 'repos/O/R/commits?sha=HEAD&path=FILE'`) and read the current file around the moved line instead. Read files at a commit with `git show <sha>:<path>`; HEAD stays where it is.
 
 4. **Judge each comment** against what it asked for, part by part, when it suggested a multi-part fix:
    - **resolved**: the code now does what the comment asked, or an equivalent.
