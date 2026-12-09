@@ -1,8 +1,12 @@
 ---
-description: Code review a pull request via MCP-free subagents (context-safe fork of /code-review:code-review)
+description: Code review a pull request via MCP-free subagents (context-safe fork of /code-review:code-review). When the PR is a rung of a stack, reviews every open rung by default; `--single` reviews only the named PR.
 ---
 
 Code review the pull request given in ARGUMENTS (default: the PR for the current branch).
+
+**Stack by default.** If the PR is a rung of a stack, review **every open rung**, bottom to top,
+and post one comment per rung (see "Stack mode" below). `--single` in ARGUMENTS turns this off
+and reviews only the named PR. Not a stack → the steps below run once, as always.
 
 This is a context-safe fork of `/code-review:code-review`. Two differences, and both matter:
 
@@ -13,6 +17,52 @@ This is a context-safe fork of `/code-review:code-review`. Two differences, and 
   each run `gh pr diff`.
 
 Make a todo list first.
+
+## Stack mode (default when the PR is a rung; skip with `--single`)
+
+**Detect.** Walk the chain from the named PR, any rung:
+
+```bash
+# down: follow baseRefName until it is the default branch
+gh pr list --state all --head "<branch>" --json number,state,isDraft,headRefOid,baseRefName,title
+# up: PRs whose base is this PR's head
+gh pr list --state open --base "<headRefName>" --json number,headRefName
+```
+
+Record the chain bottom to top in `$SCRATCHPAD/stack.txt` (`<pr> <headRefOid> <baseRefName> <title>`).
+Skip merged, closed and draft rungs, and say which. One rung → not a stack; run the normal steps.
+
+**Per rung, once, before any agent:**
+- `gh pr diff` (it is against that rung's own base, so each diff holds only its own commits),
+  `--name-only`, `gh pr view --json body` to `$SCRATCHPAD/pr$N.body.md`, and its ticket (step 3).
+- A checkout at its head: `git worktree add --detach $SCRATCHPAD/wt$N <headRefOid>`. Every agent
+  for that rung gets **"Code at PR head: $SCRATCHPAD/wt$N (read files and run git there, not
+  elsewhere)"** in its prompt, so no agent reads another rung's version of a file.
+- The call graph, run inside that worktree (step 0's script, `--base` = merge-base with the rung's
+  base). The checkout *is* the head there, so every rung gets a graph. In the background, one rung
+  after another; if a rung's file is missing or empty when its bug legs are due, run it once more.
+
+**One scout for the whole stack** (steps 1, 2, 7): eligibility of every rung, and the CLAUDE.md
+paths. Write each rung's step-3 summary yourself from its title and ticket; no scout per rung.
+
+**One queue, one cap.** All rungs share step 4's cap of 8. Queue rung by rung from the bottom: a
+rung's legs, then its verifiers, then the next rung's legs fill any free slot. Post a rung's
+comment (steps 7-8) as soon as its legs and verifiers are done; do not wait for the whole stack.
+
+**Verifiers.** Several small findings from one leg on one rung may go to one verifier that scores
+each separately. A verifier that stops at its turn limit gets a SendMessage asking for its score
+now, not a re-run.
+
+**Stack filter (step 6, in addition):**
+- A finding a **later** rung already fixes is dropped from this rung's comment. Check the later
+  rungs' diffs and commit subjects. Say "fixed in #N" in the final summary.
+- Read each rung's existing review comments (`gh pr view N --comments`, other people's too). A
+  point a later commit in the stack answers is an intentional change, not a finding.
+- A finding that two rungs share goes on the lowest rung that introduces it, once.
+
+**Finish.** `git worktree remove --force` every `wt$N`. Then print one table: rung, PR, findings
+posted, comment link. Below it, list the notable dropped findings and why (score, fixed in #N,
+answered review). Step 9's miss retro runs per rung.
 
 ## 0. Extract once
 
