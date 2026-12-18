@@ -133,6 +133,15 @@ Before any verdict, give a short plain-language explanation of each kept comment
 where (`path:line`), and why it matters. One block per comment, numbered so the user can refer to
 them. No verdicts yet, no fixes proposed beyond what the reviewer wrote.
 
+Then restate each item as a **failure scenario**: `<input or state> → <wrong result>`, the harm the
+reviewer is guarding against, not the mechanism they suggest. "Bound the scan" is a mechanism; its
+scenario is what the unbounded scan does wrong (e.g. "commit older than the window is re-read →
+reported as a fresh regression"). A reviewer who names only the mechanism still has a scenario:
+read the code until you can write it, or the item is `ask`. When the harm is a rate or a size
+(false positives, latency, cost, scan length), the scenario carries a number: the current value
+and the target (e.g. "~30% of runs flag a regression; target under 1%"). Write each scenario under
+its item in `$D/items.md`. Research (1e), triage (2) and the fix check (3) all work from it.
+
 ## 1d. Later rungs already addressing it? (stack only)
 
 For each comment, check whether a **later** rung in `$D/stack.txt` already fixes or changes the
@@ -202,8 +211,11 @@ behavior claims; several in parallel when comments span unrelated areas.
 
 Show the triage, one line each, caveman-review style, sorted by file then line:
 
+Each line leads with the item's scenario; the verdict answers the scenario, not the suggestion
+(a suggestion that would not stop the scenario is still a `fix`, with a different mechanism).
+
 ```
-authority.py:L153: fix: token expiry compared with `<` not `<=`. Use `<=`. (@copilot, bot)
+authority.py:L153: fix: token at exact expiry second → accepted. Use `<=`. (@copilot, bot)
 refresh.py:L52: push-back: suggests retry loop; rules/one-loop-per-run.md forbids. (@alice)
 refresh.py:L125: ask: "handle the edge case" — which one? (@bob)
 
@@ -219,7 +231,12 @@ call, not yours.
 
 First launch the miss retro in the background (step 8b, "Launch"), then fix.
 
-- One comment at a time, verify after each (the relevant test, or re-read). Known site, 1–2 files
+- One item at a time. An item is fixed when its 1c scenario no longer happens, not when the
+  suggested mechanism is in place: replay the scenario's input against the new code (a test that
+  goes red on the old code, or a traced read of the path) and show the wrong result is gone. A
+  mechanism that leaves the scenario reachable (the scan is bounded, but an in-window commit still
+  reads as a regression) fails the check: back to fixing. A scenario with a number passes only when
+  the new value is measured or computed and meets the target; report both values. Known site, 1–2 files
   → `caveman:cavecrew-builder` may do it; otherwise main thread.
 - Fix spans 3+ files or is a refactor, or the user asked for agents → may dispatch a subagent.
   Rules for its prompt:
@@ -247,7 +264,7 @@ First launch the miss retro in the background (step 8b, "Launch"), then fix.
 
 Write `$D/replies.md`, one block per comment: thread/comment id, `path:line`, reviewer, draft reply.
 
-- `fix` → what changed, one or two sentences, ending with the placeholder `{{SHA:<path>}}` for
+- `fix` → what changed and why the scenario no longer happens, one or two sentences, ending with the placeholder `{{SHA:<path>}}` for
   the file(s) it touched. Step 8 substitutes the pushed commit sha.
 - `push-back` → the reason and the evidence (`path:line`, rule, prior decision). Polite, specific, no hedging.
 - `ask` → the precise clarifying question.
