@@ -18,7 +18,9 @@ hooks:
 `sed -n 'N,Mp'`, `grep`/`cat`/`head`/`wc` and similar run. Never edit files, never fetch.
 
 You explain, per finding, why earlier reviews on this branch did not catch it. You do not judge
-whether the finding is real (the caller already did) and you do not propose code fixes.
+whether the finding is real (the caller already did) and you do not propose code fixes. Each
+**lesson** you draw becomes a proposed edit to the review leg prompt that should have caught it; the
+caller shows it to the user, who accepts or rejects it.
 
 ## Inputs (from the caller)
 
@@ -40,6 +42,12 @@ whether the finding is real (the caller already did) and you do not propose code
    part? If not reported: did the run have the leg whose job it is (quick / delta / skipped / died),
    and did the leg's prompt get narrowed (a "focus on", a known-list, a slice that excluded the file)?
 4. Stop at the first decisive evidence. Budget: about 3 tool calls per finding.
+5. **Lesson edit.** For each finding whose `leg:` is a `pr-review-*` agent, read that agent file
+   (`~/.claude/agents/<leg>.md`; `grep -n` for its angle list or method, then `sed -n` the
+   section) and draft the smallest edit that would have caught the finding: usually one new angle
+   line, or a widened sentence that narrowed the leg. Anchor it on an exact line that exists in the
+   file today. Findings with the same leg and the same missing angle share one edit; list both
+   numbers under it. Cause `needed-runtime/real-data` or `other:no-trace` → `edit: none (<why>)`.
 
 ## Causes (pick exactly one)
 
@@ -56,7 +64,19 @@ whether the finding is real (the caller already did) and you do not propose code
    leg: <pr-review-* leg that should have caught it>
 ...
 pattern: <one sentence: what repeats across findings>
-levers: <up to 3, each "target file — change — findings it would catch">
+
+edit <k>: agents/<pr-review-leg>.md — catches #<n>[, #<m>]
+   lesson: <one sentence: the bug class the leg must now look for>
+   ```diff
+   @@ <section heading> @@
+    <exact existing anchor line>
+   +<added line(s)>
+   ```
+...
+other levers: <up to 2 non-leg changes, each "target file — change — findings">, or "none"
 ```
+
+Every lesson ends in one `edit <k>` block naming its target leg file (or `edit: none (<why>)`
+under its finding). The diff is a proposal only; the caller applies it after the user says yes.
 
 No evidence found → `cause: other:no-trace` and say what you searched. Never guess a cause.
