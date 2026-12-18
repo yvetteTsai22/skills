@@ -5,7 +5,7 @@ description: Builds an article skeleton (opening, structure, ending) from an ang
 
 # Article Scaffold
 
-Input: an angle (one sentence) and the material: stories, numbers, quotes, opinions. No angle yet? Find one first (`angle-finder`); this skill only arranges material, it never invents it.
+Input: an angle (one sentence) and the material: stories, numbers, quotes, opinions. No angle yet? Find one first (`angle-finder`); this skill arranges material and fills evidence gaps with sourced research; it never invents facts.
 
 ## 1. Pick the language file
 
@@ -22,6 +22,22 @@ List every usable item, one line each, tagged: `story`, `number`, `quote` (the a
 
 Done when every item is tagged and exactly one is marked peak.
 
+## 2b. Back the big claims with evidence
+
+List the **big claims**: the angle, plus each claim a section will argue. Each needs at least one `evidence` item: an outside source that says the same thing. For every claim without one, research before choosing a structure (dispatch a research subagent when the harness has one, else search yourself). Accept a source only at one of two tiers:
+
+- **Tier 1:** official engineering blogs or docs of established companies, papers, well-known authors.
+- **Tier 2:** the same point in at least 2 independent sources.
+
+Marketing pages and single uncorroborated posts do not count. Record each source as an inventory line: `evidence` + claim + URL + one quoted sentence from the page. The draft links these URLs.
+
+When research comes back:
+
+- **Nothing found:** tag the claim `opinion` and show the author two fixes: say it in the first person ("what I saw was..."), or narrow the claim to what the author's own material proves.
+- **Counter-evidence found:** add it as a `counterpoint` with its URL, show it to the author, and give that section a beat that concedes it, then answers it.
+
+Done when every big claim has an `evidence` item or an author-approved fix.
+
 ## 3. Choose opening, structure, ending
 
 Use the selection rules in the language file. Choose from the material's shape, not from taste: each choice must name the inventory items that make it fit. A template whose condition the material does not meet is out, however good it sounds.
@@ -37,11 +53,15 @@ OPENING — <template>
 
 SECTION n — <role in the structure template>
   Why: ...
+  Supports: <how this section moves the angle forward, one line>
   Beats: <items placed here>
+  Visual: <only where a new concept first appears: diagram type + one line on what it shows>
+  Hand-off: <the question or open point the next section answers>
   ... (one block per section)
 
 ENDING — <template>
   Why: ...
+  Callback: <the line or image it returns to, and the section where it was planted; "none" if no callback>
   Beats: ...
 
 PEAK-END CHECK
@@ -51,7 +71,7 @@ PEAK-END CHECK
   Fix: <only if fix: which item moves where, or which ending replaces which>
 ```
 
-Every inventory item lands in one section or is listed under `UNUSED` with a reason. Facts not in the inventory stay out.
+Every inventory item lands in one section or is listed under `UNUSED` with a reason. Facts not in the inventory stay out. A section whose `Supports` line you cannot write is off the angle: cut it or rebuild it around the angle. A `Callback` must name a section that already carries the line.
 
 ## 5. Peak-end check
 

@@ -36,6 +36,8 @@ Strike a candidate that fails any check, then replace it so the count stays at 5
 2. **Paid off:** the body answers the question or delivers the promise within its first third.
 3. **Platform:** passes the platform rules in the language file.
 4. **Front-loaded:** the most specific word sits in the first half.
+5. **Concrete:** names a specific actor (I, a company, a team, a tool) and carries a concrete verb or number. An abstract noun phrase fails.
+6. **Human-sounding:** none of the AI-sounding patterns in the language file.
 
 ## 5. Output
 
