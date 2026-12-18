@@ -151,12 +151,12 @@ identifier in the branch name, PR title/body, or the `linear-code[bot]` linkback
 its description with the Linear MCP `get_issue`, and write it to `$SCRATCHPAD/pr$PR.ticket.md`.
 No linked ticket → skip the spec leg and say so in the final message.
 
-## 4. Review — eight agents, one message, in parallel
+## 4. Review — nine agents (ten with authz), one message, in parallel
 
 Give every one of them the diff path, the files list, the CLAUDE.md paths from step 2, the scout's
 summary, and the ticket path plus any precedent paths the ticket names. Add nothing else: no
 statements of what the code guarantees, no "focus on", no "known / don't repeat" list (see the frozen
-template in `pre-pr-review.md`). `pr-review-bugs` and `pr-review-reach` also get `Graph: <G>`.
+template in `pre-pr-review.md`). `pr-review-bugs`, `pr-review-reach`, `pr-review-ops` and `pr-review-authz` also get `Graph: <G>`.
 
 Launch them as **background** agents (`run_in_background: true`) so each result arrives on its
 own and step 5 can start per leg.
@@ -164,7 +164,7 @@ own and step 5 can start per leg.
 **Concurrency cap: at most 8 agents in flight** (review legs + verifiers together; the scout
 counts). More than that hits API rate limits (`429 Rate limited`): a PR #205 run peaked at 17 and
 stalled in retries. Keep one queue:
-1. review legs first, longest first: bug/reach slices, then `spec`, `history`, `design`,
+1. review legs first, longest first: bug/reach slices, then `ops`, `authz`, `spec`, `history`, `design`,
    `guidelines`, `comments`, `prior-art`;
 2. verifiers after any unlaunched leg, in the order their findings arrived.
 
@@ -181,6 +181,15 @@ Launch up to the cap, then launch the next queued agent each time one returns. I
 | `pr-review-comments` | code that contradicts its own comments, docstrings, or docs |
 | `pr-review-spec` | the ticket's "Done when" and definitions vs what the code delivers (gets the ticket path) |
 | `pr-review-design` | duplication of precedents, unasked complexity, size / reasons to change, decisions inside `async` shells |
+| `pr-review-ops` | operations: steady state, every-tick cost, N workflows, piling PRs, retry bounds, two-way rollback |
+| `pr-review-authz` | authorisation, **only when the diff touches an API route, webhook or handler**: who can call this, can it affect another tenant or workflow |
+
+**Authz trigger.** Run `pr-review-authz` when the diff adds or changes a route registration,
+decorator, router, webhook or request handler, or a request/payload model or parameter that a
+route accepts (grep the diff for `@app.`, `@router.`, `APIRouter`, `route(`, `webhook`, `Request`,
+`handler`, `params`, `payload`). It is the read-only `security-reviewer` authorisation
+pass; use it, not `security-reviewer` itself, which can write and is not a `pr-review-*` type. No
+route touched → skip it and say so in the final message.
 
 `pr-review-reach` also reports a separate **latent** list: things that break the day a caller the PR
 prepares for (wiring, config, a non-empty set) lands. Keep them; they are not speculative.
@@ -194,7 +203,7 @@ per the graph, go together; aim for ~2000-4000 lines a group, **at most 3 groups
 one `pr-review-reach` per group**, all in the same parallel launch. These are the legs whose time
 grows with diff size. Each gets the frozen prompt with the full diff as `Diff:` plus one extra line:
 **"Slice: <group diff path> (files: <group files path>). Review only this slice; the full diff is
-context."** Both agents know what that line means. The other six legs still get one agent over the
+context."** Both agents know what that line means. The other legs still get one agent over the
 whole diff.
 
 ## 5. Score
