@@ -17,12 +17,12 @@ English golden lines come from concrete images and tight syntax, not from charac
 
 | Pattern | Move | Use when |
 |---|---|---|
-| Concrete metaphor | Map the abstract idea onto one physical object or scene; name it and reuse it (rule 6). | The draft explains a mechanism in abstract nouns |
+| Concrete metaphor | Map the abstract idea onto one physical object or scene whose mechanism matches; name it and reuse it (rule 6). Borrow the mechanism, not an adjective: "a gate is binary: the code passes or it waits" explains a review step; "reviews are crucial" explains nothing. | The draft explains a mechanism in abstract nouns |
 | Specific detail | Replace the summary with the one number, name or object that proves it. | A sentence says "a lot", "often", "hard" |
 | Conditional maxim | "If you X, Y." Put the condition first. | The draft states a lesson |
 | Antithesis | Two balanced halves that oppose each other. | Two choices or two times are in tension |
 | Chiasmus | Reverse the key words in the second half (A B / B A). Use once per piece at most. | A reversal is the point of the section |
-| Callback | Repeat an earlier phrase at the end with new weight (epanalepsis at piece scale). | The opening set up a line worth paying off |
+| Callback | Repeat an earlier phrase at the end with new weight (epanalepsis at piece scale). | The phrase already appears in the opening or the peak section. A callback to a line the reader never saw is a new line; pick another pattern. |
 
 Checks before you keep a line:
 
