@@ -90,6 +90,11 @@ check whether a later commit already addressed it.
 
 Nothing left → "No open comments on PR #N." Stop.
 
+**Split into items.** Split each kept comment into items: one per numbered-list entry, bullet or
+heading section; a single paragraph is one item. Id each `c<commentId>.<n>` and write them to
+`$D/items.md`. From here on the unit is the **item**: explanation, research, triage, verdict and
+reply line are per item (a stack-wide review with 25 points gets 25 verdicts, not one).
+
 ## 1b. Stack detection
 
 Is this PR a rung of a stack? Any of these is a yes:
@@ -171,6 +176,11 @@ absence you rely on (calls through a Protocol, callback, or registry can be miss
 | `ask` | ambiguous; needs the reviewer to clarify |
 | `done` | already fixed (later commit or current working tree) |
 | `defer` | real but out of scope for this PR — propose a follow-up ticket |
+| `moved #N` | names code in another rung `#N` of `$D/stack.txt` — tracked there, not fixed here |
+
+`moved #N` items are written to `$D/moved-<N>.md` (item id, the reviewer's text quoted, link to the
+comment) and posted on #N in step 8.3. The next `/address-pr-comments` run on #N picks them up as
+a normal comment.
 
 Delegate to keep context small: `caveman:cavecrew-investigator` to locate call sites for
 behavior claims; several in parallel when comments span unrelated areas.
@@ -228,6 +238,9 @@ Write `$D/replies.md`, one block per comment: thread/comment id, `path:line`, re
 - `ask` → the precise clarifying question.
 - `done` → where it was already addressed.
 - `defer` → the follow-up proposal (ticket link if the user created one).
+- `moved #N` → "Tracked on #N" + `{{MOVED:<N>}}` (step 8 substitutes the comment link).
+
+A comment with several items gets one reply, one line per item (`<n>. <reply>`).
 
 Short, English, no em dashes, no "Great catch!". Show the drafts in chat (paraphrased tersely) with the file path.
 
@@ -276,8 +289,11 @@ reply says "deferred to <ticket>". 🔵 and latent findings are listed in the re
 
 Post only if all hold; otherwise report and stop (pushed commits stay; nothing is posted):
 - CI green on the last pushed sha;
-- the last delta round has no unfixed 🔴/🟡 (deferred ones have a ticket the user approved).
-- (stack only) every prose-contract hit below has the user's call.
+- the last delta round has no unfixed 🔴/🟡 (deferred ones have a ticket the user approved);
+- (stack only) every prose-contract hit below has the user's call;
+- every item in `$D/items.md` has a verdict: `fix`, `push-back`, `ask`, `done`, `defer` + ticket
+  link, or `moved #N` + link. An item without one, or a "not changed here" answer with neither a
+  ticket nor a `moved #N`, blocks posting: list the item ids.
 
 **Prose-contract check (stack only).** Run it on the fixes **before** step 5 commits them (over
 the uncommitted `git diff`; a step-6 fix round runs it again on its own fixes), so the gate only
@@ -304,7 +320,9 @@ unchanged name.
 Run every command from the repo root (`cd "$(git rev-parse --show-toplevel)"` at the start of
 the step; never from `$CLAUDE_JOB_DIR` or the scratchpad).
 
-1. In `replies.md`, replace each `{{SHA:<path>}}` with the short sha from `commits.txt`.
+1. In `replies.md`, replace each `{{SHA:<path>}}` with the short sha from `commits.txt`. Post
+   step 8.3's downstream / moved comments first, then replace each `{{MOVED:<N>}}` with that
+   comment's link.
 2. Post each draft:
 
 ```bash
@@ -328,7 +346,10 @@ gh api graphql -f query='mutation($t:ID!){resolveReviewThread(input:{threadId:$t
    "Follow-up from #<PR>: …", one numbered item per impact, each saying what changed, why, and
    what that PR must change (file / symbol), with the pushed shas. If the later PR has a Linear
    ticket and the Linear MCP is available, post the same text there with a link to the GitHub
-   comment. No impact → post nothing and say so in the report. This is covered by the step-2
+   comment. Merge `$D/moved-<n>.md` into that comment (its own "Moved from #<PR> review" items);
+   a rung with moved items and no impact still gets a comment with the moved items. Step 8.1
+   posts this comment first, so the replies can link it. No impact and nothing
+   moved → post nothing and say so in the report. This is covered by the step-2
    confirmation; still show the draft in chat before posting.
 3b. **Spec delta.** For each fix noted in step 3 as changing spec-described behaviour, draft one
    English comment for the spec ticket, headed **Spec delta**: the spec text it touches (section
@@ -339,8 +360,8 @@ gh api graphql -f query='mutation($t:ID!){resolveReviewThread(input:{threadId:$t
    spec delta" in the report.
 4. Update the PR description: read it with `gh pr view "$PR" --json body -q .body`, replace (or
    append) the block between `<!-- review-responses -->` and `<!-- /review-responses -->` with an
-   English `## Review responses` list (one line per comment: reviewer, verdict, short sha or
-   reason), write with `gh pr edit "$PR" --body-file <file>`. Leave everything outside the
+   English `## Review responses` list (one line per item: id, reviewer, verdict, short sha,
+   ticket, `#N` link or reason), write with `gh pr edit "$PR" --body-file <file>`. Leave everything outside the
    markers untouched. The markers are mandatory: no markers in the current body → append both
    markers around the new block. A `## Review responses` heading without markers (an older run) →
    replace that heading's section and wrap it in markers. Never leave two such sections.
