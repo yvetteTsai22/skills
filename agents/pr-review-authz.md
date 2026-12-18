@@ -30,7 +30,11 @@ names for the routes and request models that accept them):
 3. **Cross-tenant / cross-workflow reach.** Follow each id from the request into reads and writes.
    Report a query, update or delete not scoped to the caller's tenant, repo or workflow, so a caller
    can read or change another one's data.
-4. **Privilege.** Report an admin or write action reachable with a read or anonymous credential, and
+4. **Newly trusted input.** For each stored value the diff newly reads to decide state, a verdict,
+   a button or a status (a run's key, an author, a label), trace its writer back to the route that
+   sets it, even in unchanged code. Report when a caller with a lower role than the decision implies
+   can set that value for an item they do not own: that is spoofing too.
+5. **Privilege.** Report an admin or write action reachable with a read or anonymous credential, and
    a new route missing the guard its sibling routes apply.
 
 ## What to skip
@@ -43,7 +47,7 @@ One block per finding, most severe first:
 
 ```
 path:line
-kind: spoofing|signature|cross-tenant|privilege
+kind: spoofing|signature|cross-tenant|trusted-input|privilege
 caller: <who can send this request>
 scenario: <request they send> → <what they read, change or impersonate>
 ```
