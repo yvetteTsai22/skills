@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Set up a replay of a PR as it was at a past head sha, for the review commands' `--at <sha>`.
+
+    replay-at <sha> <dir> [--base <branch>] [--pr <N>]
+    replay-at --remove <dir>
+
+Setup: fetches <sha> if missing, runs `git worktree add --detach <dir> <sha>`, and writes
+
+  <dir>.diff           git diff $(git merge-base origin/<base> <sha>) <sha>   (base default: main)
+  <dir>.comments.json  with --pr only: the comments that belong to that head
+                         - inline review comments whose commit_id or original_commit_id is <sha>
+                         - reviews whose commit_id is <sha>
+                         - top-level comments, and review bodies on no commit, created after
+                           <sha>'s committer date and before the next PR commit's committer date
+                           (committer date stands in for push time, which GitHub does not expose)
+
+Prints `REPLAY_WT=`, `REPLAY_DIFF=`, `REPLAY_COMMENTS=` lines. `--remove` runs
+`git worktree remove --force <dir>` and deletes the two side files.
+
+Never fails the caller: on any error the affected file holds `unavailable (...)` (the comments
+file holds {"unavailable": "..."}), the reason is printed, and the exit code is 0.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+RO_GH = os.path.expanduser("~/.claude/bin/ro-gh")
+
+
+def run(*cmd: str, check: bool = True) -> str:
+    return subprocess.run(cmd, check=check, capture_output=True, text=True).stdout
+
+
+def gh(*args: str) -> object:
+    exe = RO_GH if os.access(RO_GH, os.X_OK) else "gh"
+    return json.loads(run(exe, "api", "--paginate", "--slurp", *args) or "[]")
+
+
+def flat(pages: object) -> list:
+    # --slurp wraps each page in an outer list
+    return [x for page in pages for x in (page if isinstance(page, list) else [page])]
+
+
+def write(path: str, text: str) -> None:
+    with open(path, "w") as f:
+        f.write(text)
+
+
+def setup_worktree(sha: str, d: str) -> None:
+    if subprocess.run(["git", "cat-file", "-e", f"{sha}^{{commit}}"], capture_output=True).returncode:
+        run("git", "fetch", "origin", sha, "--quiet", check=False)
+    if not os.path.isdir(d):
+        run("git", "worktree", "add", "--detach", d, sha)
+
+
+def write_diff(sha: str, d: str, base: str) -> None:
+    run("git", "fetch", "origin", base, "--quiet", check=False)
+    mb = run("git", "merge-base", f"origin/{base}", sha).strip()
+    write(f"{d}.diff", run("git", "diff", mb, sha))
+
+
+def write_comments(sha: str, d: str, pr: str) -> None:
+    repo = json.loads(run(RO_GH if os.access(RO_GH, os.X_OK) else "gh", "repo", "view", "--json", "nameWithOwner"))["nameWithOwner"]
+    commits = flat(gh(f"repos/{repo}/pulls/{pr}/commits"))
+    shas = [c["sha"] for c in commits]
+    full = run("git", "rev-parse", sha).strip()
+    if full not in shas:
+        raise RuntimeError(f"{full} is not a commit of PR #{pr}")
+    i = shas.index(full)
+    start = commits[i]["commit"]["committer"]["date"]
+    end = commits[i + 1]["commit"]["committer"]["date"] if i + 1 < len(commits) else "9999"
+
+    def in_window(t: str) -> bool:
+        return start <= t < end
+
+    inline = [c for c in flat(gh(f"repos/{repo}/pulls/{pr}/comments"))
+              if full in (c.get("commit_id"), c.get("original_commit_id"))]
+    reviews = [r for r in flat(gh(f"repos/{repo}/pulls/{pr}/reviews"))
+               if r.get("commit_id") == full or (not r.get("commit_id") and in_window(r.get("submitted_at") or ""))]
+    issue = [c for c in flat(gh(f"repos/{repo}/issues/{pr}/comments")) if in_window(c["created_at"])]
+    write(f"{d}.comments.json", json.dumps(
+        {"sha": full, "window": [start, end], "inline": inline, "reviews": reviews, "issue": issue}, indent=1))
+
+
+def remove(d: str) -> None:
+    run("git", "worktree", "remove", "--force", d, check=False)
+    shutil.rmtree(d, ignore_errors=True)
+    for side in (f"{d}.diff", f"{d}.comments.json"):
+        if os.path.exists(side):
+            os.remove(side)
+    print(f"REPLAY_REMOVED={d}")
+
+
+def step(label: str, fn, fallback_path: str | None, fallback: str) -> None:
+    try:
+        fn()
+    except Exception as e:  # never fail the caller
+        reason = getattr(e, "stderr", None) or str(e)
+        print(f"{label}: unavailable ({str(reason).strip()[:300]})")
+        if fallback_path:
+            r = str(reason).strip()[:300]
+            write(fallback_path, json.dumps({"unavailable": r}) + "\n" if fallback == "json" else f"unavailable ({r})\n")
+
+
+def main() -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("sha", nargs="?")
+    p.add_argument("dir", nargs="?")
+    p.add_argument("--base", default="main")
+    p.add_argument("--pr")
+    p.add_argument("--remove", metavar="DIR")
+    a = p.parse_args()
+    if a.remove:
+        remove(a.remove)
+        return
+    if not (a.sha and a.dir):
+        print("replay-at: unavailable (usage: replay-at <sha> <dir> [--base B] [--pr N] | --remove <dir>)")
+        return
+    d = os.path.abspath(a.dir)
+    step("REPLAY_WT", lambda: setup_worktree(a.sha, d), None, "")
+    step("REPLAY_DIFF", lambda: write_diff(a.sha, d, a.base), f"{d}.diff", "text")
+    print(f"REPLAY_WT={d}" if os.path.isdir(d) else f"REPLAY_WT=unavailable")
+    print(f"REPLAY_DIFF={d}.diff")
+    if a.pr:
+        step("REPLAY_COMMENTS", lambda: write_comments(a.sha, d, a.pr), f"{d}.comments.json", "json")
+        print(f"REPLAY_COMMENTS={d}.comments.json")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:  # last resort: never fail the caller
+        print(f"replay-at: unavailable ({e})")
+    sys.exit(0)

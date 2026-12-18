@@ -13,15 +13,17 @@ and every draft (replies, downstream, Spec delta, description block) and stops. 
 reply, thread resolve, comment or description edit; the only `gh` calls are reads. `--at <sha>`
 replays the PR as of that head sha:
 
-- Preflight's branch, behind-remote and dirty checks are skipped. Fetch the sha if missing, then
-  `git worktree add --detach "$D/wt" <sha>`; every read, edit and test from step 1b on runs there,
-  never in the user's checkout. Without `--at`, the worktree is at the PR's current head.
-- Step 1 keeps only comments created before the sha's committer date (`git show -s --format=%cI <sha>`).
+- Preflight's branch, behind-remote and dirty checks are skipped. Run
+  `~/.claude/bin/replay-at <sha> "$D/wt" --base <baseRefName> --pr "$PR"` (without `--at`, `<sha>`
+  is the PR's current head); every read, edit and test from step 1b on runs in `$D/wt`, never in
+  the user's checkout.
+- Step 1 reads its comments from `$D/wt.comments.json` (`inline`, `reviews`, `issue`) instead of
+  the live API: only the comments that belong to that head.
 - Step 5: no `git add` / `commit` / `push`. Write the fixes' diff to `$D/dryrun.diff`
   (`git -C "$D/wt" diff`).
 - Step 6: no CI (the gate reports it `not run (dry-run)`). The delta review runs as
   `/pre-pr-review <PR> --delta --dry-run --at <sha>` over `$D/dryrun.diff` instead of `commits.txt`.
-- Finish with `git worktree remove --force "$D/wt"`.
+- Finish with `~/.claude/bin/replay-at --remove "$D/wt"`.
 
 **REQUIRED:** invoke Skill `superpowers:receiving-code-review` first and follow it for every
 comment: verify against the code before accepting, push back with reasons when a comment is wrong,

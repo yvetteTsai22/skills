@@ -71,7 +71,7 @@ now, not a re-run.
   point a later commit in the stack answers is an intentional change, not a finding.
 - A finding that two rungs share goes on the lowest rung that introduces it, once.
 
-**Finish.** `git worktree remove --force` every `wt$N`. Then print one table: rung, PR, findings
+**Finish.** `~/.claude/bin/replay-at --remove $SCRATCHPAD/wt$N` for every `wt$N`. Then print one table: rung, PR, findings
 posted (stack-leg findings counted on the rung they were posted to), comment link. Below it, list the notable dropped findings and why (score, fixed in #N,
 answered review). Step 9's miss retro runs per rung.
 
@@ -84,12 +84,11 @@ Replays a review without touching GitHub, e.g. to check a review change against 
 - Step 8 writes each rung's comment to `$SCRATCHPAD/pr$N.comment.md` instead of `gh pr comment`.
   The only `gh` calls are reads (`pr view`, `pr diff`, `pr list`, `api` GETs).
 - `--at <sha>` reviews the PR as of that head sha (in stack mode, `--at <N>=<sha>` per rung; rungs
-  without one use their current head). That sha replaces `headRefOid` everywhere: the worktree is
-  `git worktree add --detach $SCRATCHPAD/wt$N <sha>` (stack mode's per-rung checkout, also used for
-  a single PR), the diff is `git diff $(git merge-base origin/<base> <sha>) <sha>` instead of
-  `gh pr diff`, and the call graph runs in that worktree. Fetch the sha first if it is missing
-  (`git fetch origin <sha>`). Existing review comments count only if created before the sha's
-  committer date.
+  without one use their current head). Per replayed rung, run
+  `~/.claude/bin/replay-at <sha> $SCRATCHPAD/wt$N --base <baseRefName> --pr $N` in place of the
+  `gh pr diff` and `git worktree add` steps. That sha replaces `headRefOid` everywhere; the diff is
+  `wt$N.diff`, the checkout `wt$N` (also for a single PR), and the existing review comments are
+  those in `wt$N.comments.json`, not `gh pr view --comments`.
 - The final table lists the comment file paths in place of links.
 
 ## 0. Extract once
