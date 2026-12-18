@@ -87,10 +87,11 @@ Replays a review without touching GitHub, e.g. to check a review change against 
   The only `gh` calls are reads (`pr view`, `pr diff`, `pr list`, `api` GETs).
 - `--at <sha>` reviews the PR as of that head sha (in stack mode, `--at <N>=<sha>` per rung; rungs
   without one use their current head). Per replayed rung, run
-  `~/.claude/bin/replay-at <sha> $SCRATCHPAD/wt$N --base <baseRefName> --pr $N` in place of the
+  `~/.claude/bin/replay-at <sha> $SCRATCHPAD/wt$N --base <baseRefName> --pr $N --comments before` in place of the
   `gh pr diff` and `git worktree add` steps. That sha replaces `headRefOid` everywhere; the diff is
   `wt$N.diff`, the checkout `wt$N` (also for a single PR), and the existing review comments are
-  those in `wt$N.comments.json`, not `gh pr view --comments`.
+  those in `wt$N.comments.json` (only those posted before that sha, so the review of that head is
+  never an input), not `gh pr view --comments`.
 - `--at` with no sha, or `--at` without `--dry-run` → stop and say so.
 - The final table lists the comment file paths in place of links.
 

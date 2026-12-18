@@ -532,10 +532,10 @@ For replaying a past review state (PR mode). Never combined with `--loop`.
 
 - Writes the step 4 report to `$SCRATCHPAD/prepr.findings.md` as well as printing it. No clean
   marker, no `$LESSONS` append, no loop state, no retro file; ends without asking to fix.
-- `--at <sha>`: `~/.claude/bin/replay-at <sha> "$SCRATCHPAD/prepr.wt" --base "$BASE" --pr "$PR"`,
+- `--at <sha>`: `~/.claude/bin/replay-at <sha> "$SCRATCHPAD/prepr.wt" --base "$BASE" --pr "$PR" --comments before`,
   then run every step inside `prepr.wt` (the `WRONG_BRANCH` / `BEHIND_REMOTE` checks are skipped).
   The diff is `prepr.wt.diff` (no uncommitted part); `prepr.prior-comments.md` is built from
-  `prepr.wt.comments.json`. End with `~/.claude/bin/replay-at --remove "$SCRATCHPAD/prepr.wt"`.
+  `prepr.wt.comments.json` (`inline`, `issue_comments`: only those posted before the sha). End with `~/.claude/bin/replay-at --remove "$SCRATCHPAD/prepr.wt"`.
 - `--delta-diff <path> --in <worktree>` (from `/address-pr-comments --dry-run`): the delta diff is
   `<path>` (the caller's uncommitted fixes) in place of `commits.txt`, and every step runs in
   `<worktree>`. These two **override** `--at`: no `replay-at` call, no worktree of its own, nothing

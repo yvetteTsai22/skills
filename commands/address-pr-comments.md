@@ -14,11 +14,13 @@ reply, thread resolve, comment or description edit; the only `gh` calls are read
 replays the PR as of that head sha:
 
 - Preflight's branch, behind-remote and dirty checks are skipped. Run
-  `~/.claude/bin/replay-at <sha> "$D/wt" --base <baseRefName> --pr "$PR"` (without `--at`, `<sha>`
+  `~/.claude/bin/replay-at <sha> "$D/wt" --base <baseRefName> --pr "$PR" --comments open` (without `--at`, `<sha>`
   is the PR's current head); every read, edit and test from step 1b on runs in `$D/wt`, never in
   the user's checkout.
-- Step 1 reads its comments from `$D/wt.comments.json` (`inline`, `reviews`, `issue`) instead of
-  the live API: only the comments that belong to that head.
+- Step 1 reads `$D/wt.comments.json` instead of the live API: `threads`, `reviews` and
+  `issue_comments` there have the shapes of `threads.json`, `reviews.json`, `issue_comments.json`,
+  and hold what was posted before the next head was pushed. An `{"unavailable": ...}` file → stop
+  and say why.
 - Step 5: no `git add` / `commit` / `push`. Write the fixes' diff to `$D/dryrun.diff`
   (`git -C "$D/wt" diff`).
 - Step 6: no CI (the gate reports it `not run (dry-run)`). The delta review runs as
@@ -92,6 +94,9 @@ Start the miss-retro history extract now, in the background (`run_in_background`
 
 Keep: review threads with `isResolved == false`; top-level comments and non-empty review bodies
 not written by `$ME`. Drop: resolved threads, pure approvals ("LGTM"), CI/bot status noise.
+Under `--dry-run --at`, a thread tagged `"resolved_now": true` is resolved today but may have been
+open at the replayed head (GitHub exposes only current resolution): judge each one from its
+replies and the code at that head, keep it if it was still open, and say which you kept.
 Keep bot **reviewers** (e.g. `copilot-pull-request-reviewer`) but tag them `bot` — hold them to
 the same verification, not more trust.
 
@@ -395,4 +400,5 @@ Every comment classified `fix` is a finding the earlier reviews on this branch l
 Comments by verdict (with the option chosen), stack chain and which later rungs already covered
 what, downstream comments posted (PR / ticket links) or "no downstream impact", Spec delta comments posted (links) or "no spec delta", commits (sha + subject), push result, replies posted / failed, threads resolved, description
 updated, CI result, delta-review rounds and totals, deferred findings with tickets, files left uncommitted and why, and the miss-retro summary
-(by class / by cause, top improvement).
+(by class / by cause, top improvement). Under `--dry-run --at`, add "resolved state is as of now,
+not as of the replayed head".
