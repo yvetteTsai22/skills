@@ -395,6 +395,12 @@ Every comment classified `fix` is a finding the earlier reviews on this branch l
   run their own retro.
 - **Print** here (after posting; with `--manual`, after step 4): retro, vent, improvements.
 
+**Lesson edits.** The agent's output ends with one `edit <k>` block per lesson: a diff to the
+`agents/pr-review-*.md` leg that should have caught it. Print every block as-is, then ask the user
+to accept or reject each one by number. Apply only the accepted diffs, to `~/.claude/agents/<leg>.md`
+(a symlink into the skills repo), and say which were applied; rejected or unanswered edits stay
+proposals. A run that cannot ask (a worker, `claude -p`) lists the edits as pending and applies none.
+
 ## 9. Report
 
 Comments by verdict (with the option chosen), stack chain and which later rungs already covered

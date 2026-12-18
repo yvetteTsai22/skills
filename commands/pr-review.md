@@ -276,4 +276,10 @@ or `/address-pr-comments` in any session on the head branch) are leaks. Per
 as step 6 ends, so it runs during steps 7-8; **print** retro, vent and improvements after posting.
 It shares the 8-agent cap. Nothing from it goes into the GitHub comment.
 
+**Lesson edits.** The agent's output ends with one `edit <k>` block per lesson: a diff to the
+`agents/pr-review-*.md` leg that should have caught it. Print every block as-is, then ask the user
+to accept or reject each one by number. Apply only the accepted diffs, to `~/.claude/agents/<leg>.md`
+(a symlink into the skills repo), and say which were applied; rejected or unanswered edits stay
+proposals. A run that cannot ask (a worker, `claude -p`) lists the edits as pending and applies none.
+
 Do not build or typecheck the app. CI does that.

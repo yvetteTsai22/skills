@@ -509,6 +509,12 @@ mentions only the retro path, never holds the report for it; a delta round's fin
 `regression-by-fix`. `--quick` rounds skip it (they are not a gate) but are counted as earlier
 reviews by later rounds.
 
+**Lesson edits.** The agent's output ends with one `edit <k>` block per lesson: a diff to the
+`agents/pr-review-*.md` leg that should have caught it. Print every block as-is, then ask the user
+to accept or reject each one by number. Apply only the accepted diffs, to `~/.claude/agents/<leg>.md`
+(a symlink into the skills repo), and say which were applied; rejected or unanswered edits stay
+proposals. A run that cannot ask (a worker, `claude -p`) lists the edits as pending and applies none. In `--loop`, ask once after the last round, over every round's edits.
+
 Without `--loop`: ask whether to fix the findings. Do not fix, commit, push, or open the PR unasked.
 
 ## Delta mode (`--delta`)
