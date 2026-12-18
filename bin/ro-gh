@@ -12,14 +12,44 @@ die() { echo "ro-gh: $*" >&2; exit 2; }
 
 case "$1" in
   api)
-    # gh api switches to POST when any field flag is given, so field flags are refused too.
-    for a in "${@:2}"; do
-      case "$a" in
-        -X|-X*|--method|--method=*|-f|-f*|-F|-F*|--field|--field=*|--raw-field|--raw-field=*|--input|--input=*)
-          die "write-capable flag refused: $a" ;;
-      esac
-    done
-    case "${2:-}" in graphql|/graphql) die "graphql refused (can carry mutations)" ;; esac
+    case "${2:-}" in
+      graphql|/graphql)
+        # Read queries only. GraphQL always POSTs, so -f/-F are needed: each must be key=value
+        # (no @file), and the query must be a `query` or anonymous `{` document with no mutation.
+        query=""; expect=""
+        for a in "${@:3}"; do
+          case "$expect" in
+            field)
+              [[ "$a" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || die "graphql field refused: $a"
+              [[ "${a#*=}" == @* ]] && die "graphql field from file refused: $a"
+              [ "${a%%=*}" = query ] && query=${a#query=}
+              expect=""; continue ;;
+            jq) expect=""; continue ;;
+          esac
+          case "$a" in
+            -f|-F|--raw-field|--field) expect=field ;;
+            -q|--jq) expect=jq ;;
+            --paginate|--slurp|--jq=*) ;;
+            *) die "graphql flag refused: $a" ;;
+          esac
+        done
+        [ -z "$expect" ] || die "graphql flag missing a value"
+        [ -n "$query" ] || die "graphql needs -f query=..."
+        # strip # comments, then look at the first token
+        body=$(printf '%s\n' "$query" | sed 's/#.*//' | tr -s '[:space:]' ' ')
+        printf '%s' "$body" | grep -qi 'mutation\|subscription' && die "graphql mutation/subscription refused"
+        case "${body# }" in query*|\{*) ;; *) die "graphql refused: not a query document" ;; esac
+        ;;
+      *)
+        # gh api switches to POST when any field flag is given, so field flags are refused too.
+        for a in "${@:2}"; do
+          case "$a" in
+            -X|-X*|--method|--method=*|-f|-f*|-F|-F*|--field|--field=*|--raw-field|--raw-field=*|--input|--input=*)
+              die "write-capable flag refused: $a" ;;
+          esac
+        done
+        ;;
+    esac
     ;;
   pr)     case "${2:-}" in view|diff|list|checks) ;; *) die "gh pr ${2:-} refused" ;; esac ;;
   issue)  case "${2:-}" in view|list) ;; *) die "gh issue ${2:-} refused" ;; esac ;;

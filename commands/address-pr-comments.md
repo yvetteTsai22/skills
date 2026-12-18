@@ -1,12 +1,32 @@
 ---
 description: Work through other people's review comments on an open PR — explain each comment, research candidate solutions with subagents, let the user pick, fix what's real, push back on what isn't. Stack-aware (checks later rungs before fixing, posts downstream impact to the next PR). After the user confirms triage, commits each fixed file separately, pushes, posts the English replies, and updates the PR description. `--manual` restores the old draft-only flow.
-argument-hint: "[PR number, default: PR for current branch] [--manual]"
+argument-hint: "[PR number, default: PR for current branch] [--manual] [--dry-run [--at <sha>]]"
 ---
 
 Address the review comments on the PR in ARGUMENTS (default: the PR for the current branch).
 
 `--manual` in ARGUMENTS → stop after step 4 (drafts only, no git, no review, no posting); post only on a later
 explicit "post".
+
+`--dry-run` in ARGUMENTS → runs up to and including the step 7 gate, then prints the gate result
+and every draft (replies, downstream, Spec delta, description block) and stops. No commit, push,
+reply, thread resolve, comment or description edit; the only `gh` calls are reads. `--at <sha>`
+replays the PR as of that head sha:
+
+- Preflight's branch, behind-remote and dirty checks are skipped. Run
+  `~/.claude/bin/replay-at <sha> "$D/wt" --base <baseRefName> --pr "$PR" --comments open` (without `--at`, `<sha>`
+  is the PR's current head); every read, edit and test from step 1b on runs in `$D/wt`, never in
+  the user's checkout.
+- Step 1 reads `$D/wt.comments.json` instead of the live API: `threads`, `reviews` and
+  `issue_comments` there have the shapes of `threads.json`, `reviews.json`, `issue_comments.json`,
+  and hold what was posted before the next head was pushed. An `{"unavailable": ...}` file → stop
+  and say why.
+- Step 5: no `git add` / `commit` / `push`. Write the fixes' diff to `$D/dryrun.diff`
+  (`git -C "$D/wt" diff`).
+- Step 6: no CI (the gate reports it `not run (dry-run)`). The delta review runs as
+  `/pre-pr-review <PR> --delta --dry-run --delta-diff "$D/dryrun.diff" --in "$D/wt"`: it reviews
+  the uncommitted fixes in this worktree, not `commits.txt`, and builds no worktree of its own.
+- Finish with `~/.claude/bin/replay-at --remove "$D/wt"`.
 
 **REQUIRED:** invoke Skill `superpowers:receiving-code-review` first and follow it for every
 comment: verify against the code before accepting, push back with reasons when a comment is wrong,
@@ -16,7 +36,7 @@ the order of work.
 Chat in caveman `full`, user's language. Replies drafted for GitHub are **English, normal prose**.
 
 Hard rules:
-- Invoking this command (without `--manual`) is the user's explicit instruction to `git add`,
+- Invoking this command (without `--manual` or `--dry-run`) is the user's explicit instruction to `git add`,
   `commit` and `push` **only** the files changed in steps 3 and 6, as described in step 5. Never
   `checkout` / `stash` / `reset` / `rebase` / `--amend` / force-push. Never stage a file you
   didn't change here; the user's other uncommitted work stays uncommitted. A file that already
@@ -35,7 +55,13 @@ Make a todo list first.
 ## 0. Preflight
 
 ```bash
-PR=${ARGUMENTS:-$(gh pr view --json number -q .number)}
+set -- $ARGUMENTS
+PR=""; MANUAL=0; DRY=0; AT=""; ATSET=0
+while [ $# -gt 0 ]; do case "$1" in --manual) MANUAL=1 ;; --dry-run) DRY=1 ;;
+  --at) ATSET=1; case "${2:-}" in ""|--*) ;; *) AT=$2; shift ;; esac ;; *) PR=${1#\#} ;; esac; shift; done
+[ "$ATSET" = 1 ] && [ -z "$AT" ] && echo "AT_EMPTY: stop, --at needs a sha"
+[ -n "$AT" ] && [ "$DRY" = 0 ] && echo "AT_WITHOUT_DRY: stop, --at only runs with --dry-run"
+PR=${PR:-$(gh pr view --json number -q .number)}
 R=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 gh pr view "$PR" --json state,headRefName,headRefOid,url
 git branch --show-current
@@ -43,6 +69,7 @@ git status --short
 git fetch origin --quiet && git rev-parse HEAD @{u} 2>/dev/null
 ```
 
+- `AT_EMPTY` / `AT_WITHOUT_DRY` → stop, say so.
 - PR not `OPEN` → stop, say so.
 - Current branch ≠ PR `headRefName` → stop: "on `<x>`, PR is `<y>` — checkout first?" Don't checkout.
 - Local behind remote → warn; comments may target code you don't have. Ask before continuing.
@@ -67,6 +94,9 @@ Start the miss-retro history extract now, in the background (`run_in_background`
 
 Keep: review threads with `isResolved == false`; top-level comments and non-empty review bodies
 not written by `$ME`. Drop: resolved threads, pure approvals ("LGTM"), CI/bot status noise.
+Under `--dry-run --at`, a thread tagged `"resolved_now": true` is resolved today but may have been
+open at the replayed head (GitHub exposes only current resolution): judge each one from its
+replies and the code at that head, keep it if it was still open, and say which you kept.
 Keep bot **reviewers** (e.g. `copilot-pull-request-reviewer`) but tag them `bot` — hold them to
 the same verification, not more trust.
 
@@ -74,6 +104,11 @@ the same verification, not more trust.
 check whether a later commit already addressed it.
 
 Nothing left → "No open comments on PR #N." Stop.
+
+**Split into items.** Split each kept comment into items: one per numbered-list entry, bullet or
+heading section; a single paragraph is one item. Id each `c<commentId>.<n>` and write them to
+`$D/items.md`. From here on the unit is the **item**: explanation, research, triage, verdict and
+reply line are per item (a stack-wide review with 25 points gets 25 verdicts, not one).
 
 ## 1b. Stack detection
 
@@ -156,6 +191,11 @@ absence you rely on (calls through a Protocol, callback, or registry can be miss
 | `ask` | ambiguous; needs the reviewer to clarify |
 | `done` | already fixed (later commit or current working tree) |
 | `defer` | real but out of scope for this PR — propose a follow-up ticket |
+| `moved #N` | names code in another rung `#N` of `$D/stack.txt` — tracked there, not fixed here |
+
+`moved #N` items are written to `$D/moved-<N>.md` (item id, the reviewer's text quoted, link to the
+comment) and posted on #N in step 8.3, whether #N is above or below this PR. The next `/address-pr-comments` run on #N picks them up as
+a normal comment.
 
 Delegate to keep context small: `caveman:cavecrew-investigator` to locate call sites for
 behavior claims; several in parallel when comments span unrelated areas.
@@ -213,6 +253,9 @@ Write `$D/replies.md`, one block per comment: thread/comment id, `path:line`, re
 - `ask` → the precise clarifying question.
 - `done` → where it was already addressed.
 - `defer` → the follow-up proposal (ticket link if the user created one).
+- `moved #N` → "Tracked on #N" + `{{MOVED:<N>}}` (step 8 substitutes the comment link).
+
+A comment with several items gets one reply, one line per item (`<n>. <reply>`).
 
 Short, English, no em dashes, no "Great catch!". Show the drafts in chat (paraphrased tersely) with the file path.
 
@@ -223,7 +266,7 @@ User convention: one file per commit, emoji prefix from `~/.gitmessage`
 signature/trailer, no "Generated with" line. This overrides the harness attribution reminder.
 
 Precondition: every changed file traces to an approved `fix` (or a step-6 fix), and its targeted
-checks (step 3) are green. `--manual` → skip steps 5-8; report verdicts, files, tests, `replies.md`
+checks (step 3) are green, and (stack only) step 7's prose-contract check has run on them. `--manual` → skip steps 5-8; report verdicts, files, tests, `replies.md`
 path and stop; on a later explicit "post", run steps 5-8.
 
 For each changed file (skip those in `$D/pre_dirty.txt`), source files before their tests:
@@ -261,14 +304,43 @@ reply says "deferred to <ticket>". 🔵 and latent findings are listed in the re
 
 Post only if all hold; otherwise report and stop (pushed commits stay; nothing is posted):
 - CI green on the last pushed sha;
-- the last delta round has no unfixed 🔴/🟡 (deferred ones have a ticket the user approved).
+- the last delta round has no unfixed 🔴/🟡 (deferred ones have a ticket the user approved);
+- (stack only) every prose-contract hit below has the user's call;
+- every item in `$D/items.md` has a verdict: `fix`, `push-back`, `ask`, `done`, `defer` + ticket
+  link, or `moved #N` with `$D/moved-<N>.md` written and #N in `$D/stack.txt` (step 8.1 posts it
+  and fills the link before any reply). An item without one, or a "not changed here" answer with neither a
+  ticket nor a `moved #N`, blocks posting: list the item ids.
+
+**Prose-contract check (stack only).** Run it on the fixes **before** step 5 commits them (over
+the uncommitted `git diff`; a step-6 fix round runs it again on its own fixes), so the gate only
+reads the result. Step 8.3's agent check covers symbols in later rungs' diffs; this one covers
+unchanged consumers in later rungs (a prompt `.md` that still parses the old format).
+
+1. Collect the old values this round removed or changed: string literals, field names, format
+   markers on `-` lines of the diff. Skip values under 4 chars and common words (`true`, `none`,
+   `error`, `name`, `type`, `data`, `value`, `result`, ...).
+2. For each later rung in `$D/stack.txt`, grep its head over the whole tree, no worktree:
+   ```bash
+   git fetch origin "<later head>" --quiet
+   SHA=$(git rev-parse "origin/<later head>")   # current head, also under --at (not the head as of the replay)
+   git grep -n -F -e "<value>" "$SHA" -- '*.md' '*.yml' '*.yaml' '*.json' '*.txt' <extra globs>
+   ```
+   `<extra globs>` are `extra_context` from `~/.claude/review-context/<repo>.json` when it exists.
+3. Hits → list them (`#N path:line: "<value>"`) and ask the user per hit: fix now (back to step 3),
+   or carry it into the 8.3 downstream comment. No hits → no prompt; say "prose contracts: clean".
+
+8.3's agent check still runs: grep cannot see a semantic change (units, time zones) under an
+unchanged name.
 
 ## 8. Post and update the description
 
 Run every command from the repo root (`cd "$(git rev-parse --show-toplevel)"` at the start of
 the step; never from `$CLAUDE_JOB_DIR` or the scratchpad).
 
-1. In `replies.md`, replace each `{{SHA:<path>}}` with the short sha from `commits.txt`.
+1. In `replies.md`, replace each `{{SHA:<path>}}` with the short sha from `commits.txt`. Post
+   step 8.3's downstream / moved comments first, then replace each `{{MOVED:<N>}}` with that
+   comment's link. A moved comment that failed to post → hold every reply that carries its
+   placeholder and report it; never post a reply with `{{MOVED:` left in it.
 2. Post each draft:
 
 ```bash
@@ -292,7 +364,12 @@ gh api graphql -f query='mutation($t:ID!){resolveReviewThread(input:{threadId:$t
    "Follow-up from #<PR>: …", one numbered item per impact, each saying what changed, why, and
    what that PR must change (file / symbol), with the pushed shas. If the later PR has a Linear
    ticket and the Linear MCP is available, post the same text there with a link to the GitHub
-   comment. No impact → post nothing and say so in the report. This is covered by the step-2
+   comment. Merge `$D/moved-<n>.md` into that comment (its own "Moved from #<PR> review" items);
+   a rung with moved items and no impact still gets a comment with the moved items. A **lower**
+   rung (#N below this PR) gets no downstream check; `$D/moved-<N>.md` is posted there as its own
+   comment, "Moved from #<PR> review: …". Step 8.1
+   posts this comment first, so the replies can link it. No impact and nothing
+   moved → post nothing and say so in the report. This is covered by the step-2
    confirmation; still show the draft in chat before posting.
 3b. **Spec delta.** For each fix noted in step 3 as changing spec-described behaviour, draft one
    English comment for the spec ticket, headed **Spec delta**: the spec text it touches (section
@@ -303,8 +380,8 @@ gh api graphql -f query='mutation($t:ID!){resolveReviewThread(input:{threadId:$t
    spec delta" in the report.
 4. Update the PR description: read it with `gh pr view "$PR" --json body -q .body`, replace (or
    append) the block between `<!-- review-responses -->` and `<!-- /review-responses -->` with an
-   English `## Review responses` list (one line per comment: reviewer, verdict, short sha or
-   reason), write with `gh pr edit "$PR" --body-file <file>`. Leave everything outside the
+   English `## Review responses` list (one line per item: id, reviewer, verdict, short sha,
+   ticket, `#N` link or reason), write with `gh pr edit "$PR" --body-file <file>`. Leave everything outside the
    markers untouched. The markers are mandatory: no markers in the current body → append both
    markers around the new block. A `## Review responses` heading without markers (an older run) →
    replace that heading's section and wrap it in markers. Never leave two such sections.
@@ -323,4 +400,5 @@ Every comment classified `fix` is a finding the earlier reviews on this branch l
 Comments by verdict (with the option chosen), stack chain and which later rungs already covered
 what, downstream comments posted (PR / ticket links) or "no downstream impact", Spec delta comments posted (links) or "no spec delta", commits (sha + subject), push result, replies posted / failed, threads resolved, description
 updated, CI result, delta-review rounds and totals, deferred findings with tickets, files left uncommitted and why, and the miss-retro summary
-(by class / by cause, top improvement).
+(by class / by cause, top improvement). Under `--dry-run --at`, add "resolved state is as of now,
+not as of the replayed head".

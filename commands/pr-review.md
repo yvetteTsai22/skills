@@ -1,5 +1,5 @@
 ---
-description: Code review a pull request via MCP-free subagents (context-safe fork of /code-review:code-review). When the PR is a rung of a stack, reviews every open rung by default; `--single` reviews only the named PR.
+description: Code review a pull request via MCP-free subagents (context-safe fork of /code-review:code-review). When the PR is a rung of a stack, reviews every open rung by default; `--single` reviews only the named PR; `--dry-run` posts nothing.
 ---
 
 Code review the pull request given in ARGUMENTS (default: the PR for the current branch).
@@ -7,6 +7,8 @@ Code review the pull request given in ARGUMENTS (default: the PR for the current
 **Stack by default.** If the PR is a rung of a stack, review **every open rung**, bottom to top,
 and post one comment per rung (see "Stack mode" below). `--single` in ARGUMENTS turns this off
 and reviews only the named PR. Not a stack → the steps below run once, as always.
+
+`--dry-run` in ARGUMENTS → posts nothing, optionally replaying a past head sha (see "Dry run").
 
 This is a context-safe fork of `/code-review:code-review`. Two differences, and both matter:
 
@@ -45,9 +47,18 @@ Skip merged, closed and draft rungs, and say which. One rung → not a stack; ru
 **One scout for the whole stack** (steps 1, 2, 7): eligibility of every rung, and the CLAUDE.md
 paths. Write each rung's step-3 summary yourself from its title and ticket; no scout per rung.
 
-**One queue, one cap.** All rungs share step 4's cap of 8. Queue rung by rung from the bottom: a
-rung's legs, then its verifiers, then the next rung's legs fill any free slot. Post a rung's
-comment (steps 7-8) as soon as its legs and verifiers are done; do not wait for the whole stack.
+**Whole-stack leg.** One `pr-review-stack` agent over the whole stack, for bugs between rungs
+(who writes and who reads, format hand-offs, a function applied twice). Its prompt: `Diff:
+$SCRATCHPAD/stack.diff` (`git diff origin/<bottom base>...<top headRefOid>`), `Stack:
+$SCRATCHPAD/stack.txt`, `Rung diffs:` every `pr$N.diff`, and `Code at top head: $SCRATCHPAD/wt<top>`.
+Its findings go through verifiers like any leg. Each surviving finding names a writer rung and a
+reader rung; post it on the **higher** of the two (merging that rung makes it break), and add one
+line to the lower rung's comment: `<brief description>: see #<higher>`.
+
+**One queue, one cap.** All rungs share step 4's cap of 8. The stack leg is queued **first**, then
+rung by rung from the bottom: a rung's legs, then its verifiers, then the next rung's legs fill any
+free slot. Post a rung's comment (steps 7-8) once its own legs and verifiers **and** the stack leg
+and its verifiers are done; do not wait for the other rungs.
 
 **Verifiers.** Several small findings from one leg on one rung may go to one verifier that scores
 each separately. A verifier that stops at its turn limit gets a SendMessage asking for its score
@@ -58,11 +69,31 @@ now, not a re-run.
   rungs' diffs and commit subjects. Say "fixed in #N" in the final summary.
 - Read each rung's existing review comments (`gh pr view N --comments`, other people's too). A
   point a later commit in the stack answers is an intentional change, not a finding.
-- A finding that two rungs share goes on the lowest rung that introduces it, once.
+- A finding that two rungs share goes on the lowest rung that introduces it, once. When the stack
+  leg also found it, the stack leg wins: post its version on the higher rung, drop the per-rung
+  copy, and put the `see #<higher>` line on the lower rung.
 
-**Finish.** `git worktree remove --force` every `wt$N`. Then print one table: rung, PR, findings
-posted, comment link. Below it, list the notable dropped findings and why (score, fixed in #N,
+**Finish.** `~/.claude/bin/replay-at --remove $SCRATCHPAD/wt$N` for every `wt$N`. Then print one table: rung, PR, findings
+posted (stack-leg findings counted on the rung they were posted to), comment link. Below it, list the notable dropped findings and why (score, fixed in #N,
 answered review). Step 9's miss retro runs per rung.
+
+## Dry run (`--dry-run [--at <sha> | --at <N>=<sha> ...]`)
+
+Replays a review without touching GitHub, e.g. to check a review change against a past PR.
+
+- Every leg and verifier runs as normal. Step 1 skips the "already reviewed by you" check; step 7
+  is skipped.
+- Step 8 writes each rung's comment to `$SCRATCHPAD/pr$N.comment.md` instead of `gh pr comment`.
+  The only `gh` calls are reads (`pr view`, `pr diff`, `pr list`, `api` GETs).
+- `--at <sha>` reviews the PR as of that head sha (in stack mode, `--at <N>=<sha>` per rung; rungs
+  without one use their current head). Per replayed rung, run
+  `~/.claude/bin/replay-at <sha> $SCRATCHPAD/wt$N --base <baseRefName> --pr $N --comments before` in place of the
+  `gh pr diff` and `git worktree add` steps. That sha replaces `headRefOid` everywhere; the diff is
+  `wt$N.diff`, the checkout `wt$N` (also for a single PR), and the existing review comments are
+  those in `wt$N.comments.json` (only those posted before that sha, so the review of that head is
+  never an input), not `gh pr view --comments`.
+- `--at` with no sha, or `--at` without `--dry-run` → stop and say so.
+- The final table lists the comment file paths in place of links.
 
 ## 0. Extract once
 
@@ -85,7 +116,7 @@ while steps 1–3 do, and costs ~30s cold, a few seconds warm.
 
 ```bash
 G="$SCRATCHPAD/pr$PR.graph.txt"
-if [ "$(git rev-parse HEAD)" = "<headRefOid from above>" ] && [ -z "$(git status --porcelain --untracked-files=no)" ]; then
+if [ "$(git rev-parse HEAD)" = "<headRefOid from above, or the --at sha>" ] && [ -z "$(git status --porcelain --untracked-files=no)" ]; then
   ~/.claude/bin/pr-review-graph --base "$(git merge-base "origin/$(gh pr view "$PR" --json baseRefName -q .baseRefName)" HEAD)" --out "$G"
 else
   echo "Graph: none (checkout is not the PR head)" > "$G"
@@ -210,7 +241,7 @@ precedent; copying the precedent is the finding.
 
 ## 8. Comment
 
-Post with `gh pr comment`. Write each finding using the `writing-pr-review-comments` skill:
+Post with `gh pr comment` (`--dry-run`: write to `$SCRATCHPAD/pr$N.comment.md`). Write each finding using the `writing-pr-review-comments` skill:
 severity marker on its own line, then the concrete outcome in plain words, then the mechanism with
 real line numbers, then a `Fix suggested by claude:` list. No em dashes, no mirrored clauses.
 
