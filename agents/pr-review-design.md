@@ -40,6 +40,9 @@ find other instances of that class in the diff. Report only instances the commen
 4. **Decision in the shell.** In `async` methods, find branching on state that decides what to do
    (`if … and not …: return …`) interleaved with `await`s. When there are more than ~3 decision points,
    report that a pure `decide(state, now) -> action` would move them to plain-value tests.
+   Report even a single decision point when, between the awaits of a loop, the code reads the
+   clock (`clock.now()`, `datetime.now()`) or builds the value it returns from an awaited reply:
+   that conversion is pure logic that can then only be tested through a fake port.
 5. **Layer placement.** New code in a package whose stated role doesn't match it — e.g. write-side
    storage policy landing in a shared protocol dist, or a lower-layer module's docstring naming a
    higher-layer module it should not know about. Report the package's stated role (from its
