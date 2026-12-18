@@ -40,7 +40,9 @@ import shutil
 import subprocess
 import sys
 
-RO_GH = os.path.expanduser("~/.claude/bin/ro-gh")
+# the ro-gh beside this script first, so the two always come from the same checkout
+RO_GH = next((p for p in (os.path.join(os.path.dirname(os.path.realpath(__file__)), "ro-gh"),
+                          os.path.expanduser("~/.claude/bin/ro-gh")) if os.access(p, os.X_OK)), "gh")
 
 
 def run(*cmd: str, check: bool = True) -> str:
@@ -48,8 +50,7 @@ def run(*cmd: str, check: bool = True) -> str:
 
 
 def gh(*args: str) -> object:
-    exe = RO_GH if os.access(RO_GH, os.X_OK) else "gh"
-    return json.loads(run(exe, "api", "--paginate", "--slurp", *args) or "[]")
+    return json.loads(run(RO_GH, "api", "--paginate", "--slurp", *args) or "[]")
 
 
 def flat(pages: object) -> list:
@@ -89,11 +90,10 @@ GRAPHQL = """query($owner:String!,$repo:String!,$n:Int!,$after:String){repositor
 
 
 def threads(repo: str, pr: str) -> list:
-    # ro-gh refuses `api graphql` (it could carry a mutation); this query is read-only, so plain gh.
     owner, name = repo.split("/")
     out, after = [], None
     while True:
-        args = ["gh", "api", "graphql", "-F", f"owner={owner}", "-F", f"repo={name}", "-F", f"n={pr}",
+        args = [RO_GH, "api", "graphql", "-F", f"owner={owner}", "-F", f"repo={name}", "-F", f"n={pr}",
                 "-f", f"query={GRAPHQL}"] + (["-f", f"after={after}"] if after else [])
         page = json.loads(run(*args))["data"]["repository"]["pullRequest"]["reviewThreads"]
         out += page["nodes"]
@@ -103,7 +103,7 @@ def threads(repo: str, pr: str) -> list:
 
 
 def write_comments(sha: str, d: str, pr: str, mode: str) -> None:
-    repo = json.loads(run(RO_GH if os.access(RO_GH, os.X_OK) else "gh", "repo", "view", "--json", "nameWithOwner"))["nameWithOwner"]
+    repo = json.loads(run(RO_GH, "repo", "view", "--json", "nameWithOwner"))["nameWithOwner"]
     commits = flat(gh(f"repos/{repo}/pulls/{pr}/commits"))
     shas = [c["sha"] for c in commits]
     full = run("git", "rev-parse", sha).strip()
