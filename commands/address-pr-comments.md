@@ -238,7 +238,7 @@ User convention: one file per commit, emoji prefix from `~/.gitmessage`
 signature/trailer, no "Generated with" line. This overrides the harness attribution reminder.
 
 Precondition: every changed file traces to an approved `fix` (or a step-6 fix), and its targeted
-checks (step 3) are green. `--manual` → skip steps 5-8; report verdicts, files, tests, `replies.md`
+checks (step 3) are green, and (stack only) step 7's prose-contract check has run on them. `--manual` → skip steps 5-8; report verdicts, files, tests, `replies.md`
 path and stop; on a later explicit "post", run steps 5-8.
 
 For each changed file (skip those in `$D/pre_dirty.txt`), source files before their tests:
@@ -277,6 +277,27 @@ reply says "deferred to <ticket>". 🔵 and latent findings are listed in the re
 Post only if all hold; otherwise report and stop (pushed commits stay; nothing is posted):
 - CI green on the last pushed sha;
 - the last delta round has no unfixed 🔴/🟡 (deferred ones have a ticket the user approved).
+- (stack only) every prose-contract hit below has the user's call.
+
+**Prose-contract check (stack only).** Run it on the fixes **before** step 5 commits them (over
+the uncommitted `git diff`; a step-6 fix round runs it again on its own fixes), so the gate only
+reads the result. Step 8.3's agent check covers symbols in later rungs' diffs; this one covers
+unchanged consumers in later rungs (a prompt `.md` that still parses the old format).
+
+1. Collect the old values this round removed or changed: string literals, field names, format
+   markers on `-` lines of the diff. Skip values under 4 chars and common words (`true`, `none`,
+   `error`, `name`, `type`, `data`, `value`, `result`, ...).
+2. For each later rung in `$D/stack.txt`, grep its head over the whole tree, no worktree:
+   ```bash
+   SHA=$(git rev-parse "origin/<later head>")
+   git grep -n -F -e "<value>" "$SHA" -- '*.md' '*.yml' '*.yaml' '*.json' '*.txt' <extra globs>
+   ```
+   `<extra globs>` are `extra_context` from `~/.claude/review-context/<repo>.json` when it exists.
+3. Hits → list them (`#N path:line: "<value>"`) and ask the user per hit: fix now (back to step 3),
+   or carry it into the 8.3 downstream comment. No hits → no prompt; say "prose contracts: clean".
+
+8.3's agent check still runs: grep cannot see a semantic change (units, time zones) under an
+unchanged name.
 
 ## 8. Post and update the description
 
