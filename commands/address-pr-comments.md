@@ -179,6 +179,14 @@ call, not yours.
 
 First launch the miss retro in the background (step 8b, "Launch"), then fix.
 
+- Before editing a `fix` whose comment is about a rule, check or decision (not a typo or rename),
+  list every place that makes the same decision: grep the reader the fix changes (e.g. the cache
+  lookup the new fallback wraps) and use the step-2 gitnexus callers. Write the list to
+  `$D/sites-<comment n>.md` with each site marked `changed` or `unchanged: <reason>`, and show it
+  in chat with the fix. A
+  fix is not done until every listed site is marked. A comment that names one path is a sample of
+  the class, not its extent: an earlier review that reported the class and a fix that closed one
+  site is how the same finding comes back.
 - One comment at a time, verify after each (the relevant test, or re-read). Known site, 1–2 files
   → `caveman:cavecrew-builder` may do it; otherwise main thread.
 - Fix spans 3+ files or is a refactor, or the user asked for agents → may dispatch a subagent.
