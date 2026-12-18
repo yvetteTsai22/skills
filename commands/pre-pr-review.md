@@ -291,9 +291,14 @@ additions the frozen template allows):
   hash, count or size the diff records, check it is computed from exactly the bytes the consumer
   receives, with no strip or normalisation in between."**
 - Any fix in the branch, or a delta round → `pr-review-bugs`: **"List every function, method or
-  branch the fixes added (not refactors of existing ones). For each, give at least two `probe:`
-  entries: one boundary case (empty, at a cap, out of order, raises) and one interaction with
-  existing code it now shares state with. A new path with only happy-path tests is a finding."**
+  branch the fixes added (not refactors of existing ones). For each, give at least three `probe:`
+  entries: one boundary case (empty, at a cap, out of order, raises, `None`/`NULL` from rows
+  written before a new column, an empty list, a value the old code never produced); one interaction
+  with existing code it now shares state with; and one steady-state case: for each early return,
+  skip or `None` the fixes added, what marks this item handled afterwards? If nothing does and the
+  caller is periodic (cron, schedule, retry, webhook redelivery), that is a finding stating
+  frequency × duration (e.g. every 5 min × 30 days). A new path with only happy-path tests is a
+  finding."**
   These probes are run in step 3 like any other; a new path is never marked clean on reading alone.
   (MEE-2078 Batch B: `_uncounted_siblings` and a `_tear_down` raise path, both added in round 3,
   were caught only in round 4.)
