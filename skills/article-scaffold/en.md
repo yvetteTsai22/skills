@@ -18,9 +18,11 @@ Rules: the first paragraph carries a concrete noun, number or quote from the inv
 | Template | Material condition |
 |---|---|
 | Inverted pyramid | Reference, news, HN launch posts: rank items by how much the reader needs them and cut from the bottom. |
-| Point + evidence groups | One claim with 2–4 supporting groups of evidence; each section opens with its own point and the groups never overlap. |
+| Point + evidence groups | One claim with 2–4 supporting groups of evidence; each section opens with its own point and the groups never overlap. The first group argues why the thing is needed at all (ask the reader's question, "why not keep doing it the old way?", and answer it) before any group on how. |
 | Chronological arc | One experience with a before, a turn and an after (a decision and what it cost). Keep the timeline, but lift the peak into the opening and return to it. |
 | Problem → solution | A problem the reader shares, then what was tried, what worked, what it cost. Good for HN posts and engineering write-ups. |
+
+Transitions: each section ends on the question the next one answers, and the next section's first sentence names it ("So who catches the bug the agent missed?"). One plain line is enough; English readers want the signpost, not a cliffhanger.
 
 Decision order: platform is HN or the piece is a launch/tool post → inverted pyramid or problem → solution; one personal experience → chronological arc; one argued claim → point + evidence groups.
 
@@ -32,6 +34,7 @@ Decision order: platform is HN or the piece is a launch/tool post → inverted p
 | Tie-back | An odd detail planted earlier can pay off at the end. |
 | Epilogue | Something happened after the main story (a reversal, a cost discovered later). |
 | Look to the future | The author has an honest open question or doubt about what comes next. |
+| Value, then kicker | An argued piece whose reader should leave with something to use: one or two lines on what the reader can now do or expect next, then a short kicker that calls back a line planted in the opening or the peak. |
 | Apt quote | A line someone actually said sums up the piece. Overused; only with a real quote from the inventory. |
 
 Rules: plant the ending early (the line or image you will return to should appear in the opening or the peak section). End on a concrete line, never a summary paragraph. Grab the ending when it appears; do not add a moral after it.
@@ -44,4 +47,5 @@ Rules: plant the ending early (the line or image you will return to should appea
 - Plant the kicker high and circle back, Poynter — <https://www.poynter.org/educators-students/2016/want-a-strong-ending-to-your-story-here-are-3-tips/>
 - Inverted pyramid: Nielsen Norman Group <https://www.nngroup.com/articles/inverted-pyramid/> and Purdue OWL <https://owl.purdue.edu/owl/subject_specific_writing/journalism_and_journalistic_writing/the_inverted_pyramid.html>
 - Barbara Minto, the Pyramid Principle and SCQ — <https://www.barbaraminto.com/>
+- Signposting and transitions, Purdue OWL — <https://owl.purdue.edu/owl/general_writing/mechanics/transitions_and_transitional_devices/index.html>
 - Paul Graham, "Writing, Briefly" (most important sentence first; grab the ending) — <https://paulgraham.com/writing44.html>
