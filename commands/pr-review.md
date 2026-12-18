@@ -47,9 +47,18 @@ Skip merged, closed and draft rungs, and say which. One rung → not a stack; ru
 **One scout for the whole stack** (steps 1, 2, 7): eligibility of every rung, and the CLAUDE.md
 paths. Write each rung's step-3 summary yourself from its title and ticket; no scout per rung.
 
-**One queue, one cap.** All rungs share step 4's cap of 8. Queue rung by rung from the bottom: a
-rung's legs, then its verifiers, then the next rung's legs fill any free slot. Post a rung's
-comment (steps 7-8) as soon as its legs and verifiers are done; do not wait for the whole stack.
+**Whole-stack leg.** One `pr-review-stack` agent over the whole stack, for bugs between rungs
+(who writes and who reads, format hand-offs, a function applied twice). Its prompt: `Diff:
+$SCRATCHPAD/stack.diff` (`git diff origin/<bottom base>...<top headRefOid>`), `Stack:
+$SCRATCHPAD/stack.txt`, `Rung diffs:` every `pr$N.diff`, and `Code at top head: $SCRATCHPAD/wt<top>`.
+Its findings go through verifiers like any leg. Each surviving finding names a writer rung and a
+reader rung; post it on the **higher** of the two (merging that rung makes it break), and add one
+line to the lower rung's comment: `<brief description>: see #<higher>`.
+
+**One queue, one cap.** All rungs share step 4's cap of 8. The stack leg is queued **first**, then
+rung by rung from the bottom: a rung's legs, then its verifiers, then the next rung's legs fill any
+free slot. Post a rung's comment (steps 7-8) once its own legs and verifiers **and** the stack leg
+and its verifiers are done; do not wait for the other rungs.
 
 **Verifiers.** Several small findings from one leg on one rung may go to one verifier that scores
 each separately. A verifier that stops at its turn limit gets a SendMessage asking for its score
@@ -63,7 +72,7 @@ now, not a re-run.
 - A finding that two rungs share goes on the lowest rung that introduces it, once.
 
 **Finish.** `git worktree remove --force` every `wt$N`. Then print one table: rung, PR, findings
-posted, comment link. Below it, list the notable dropped findings and why (score, fixed in #N,
+posted (stack-leg findings counted on the rung they were posted to), comment link. Below it, list the notable dropped findings and why (score, fixed in #N,
 answered review). Step 9's miss retro runs per rung.
 
 ## Dry run (`--dry-run [--at <sha> | --at <N>=<sha> ...]`)
