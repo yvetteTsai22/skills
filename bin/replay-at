@@ -4,8 +4,8 @@
     replay-at <sha> <dir> [--base <branch>] [--pr <N> --comments before|open]
     replay-at --remove <dir>
 
-Setup: fetches <sha> if missing, checks out <dir> at <sha> (an existing <dir> at another sha, or
-not a worktree, is removed and re-added), and writes
+Setup: fetches <sha> if missing, checks out <dir> at <sha> (an existing linked worktree at another
+sha is removed and re-added; any other existing <dir> is refused, never deleted), and writes
 
   <dir>.diff           git diff $(git merge-base origin/<base> <sha>) <sha>   (base default: main)
   <dir>.comments.json  with --pr: the comments the replaying command would have seen.
@@ -18,13 +18,14 @@ not a worktree, is removed and re-added), and writes
                        comments created before the NEXT PR commit's committer date (no next
                        commit: now), whatever sha they were written on: {"threads": [graphql
                        reviewThreads nodes], "reviews": [...], "issue_comments": [...]}, the
-                       shapes of threads.json / reviews.json / issue_comments.json. GitHub only
-                       exposes current resolution, so resolved threads are kept and tagged
-                       "resolved_now": true.
+                       shapes of threads.json / reviews.json / issue_comments.json. Thread
+                       comments after the cutoff are dropped too. GitHub only exposes current
+                       resolution, so resolved threads are kept and tagged "resolved_now": true.
 
 Prints `REPLAY_WT=`, `REPLAY_DIFF=`, `REPLAY_COMMENTS=` lines. `--remove` runs
 `git worktree remove --force <dir>` from the main repo (then `git worktree prune` if that failed)
-and deletes the two side files.
+and deletes the two side files. Nothing is ever deleted unless <dir> is a linked worktree listed
+by `git worktree list` (never the main checkout).
 
 Never fails the caller: on any error the affected file holds `unavailable (...)` (the comments
 file holds {"unavailable": "..."}), the reason is printed, and the exit code is 0.
@@ -66,11 +67,11 @@ def setup_worktree(sha: str, d: str) -> None:
         run("git", "fetch", "origin", sha, "--quiet", check=False)
     full = run("git", "rev-parse", f"{sha}^{{commit}}").strip()
     if os.path.exists(d):
+        require_linked(d)
         head = subprocess.run(["git", "-C", d, "rev-parse", "HEAD"], capture_output=True, text=True)
-        top = subprocess.run(["git", "-C", d, "rev-parse", "--show-toplevel"], capture_output=True, text=True)
-        if head.returncode == 0 and head.stdout.strip() == full and os.path.realpath(top.stdout.strip()) == os.path.realpath(d):
+        if head.returncode == 0 and head.stdout.strip() == full:
             return
-        print(f"REPLAY_WT: {d} is not a worktree at {full[:12]}; re-adding")
+        print(f"REPLAY_WT: {d} is a worktree at another sha, not {full[:12]}; re-adding")
         remove(d, quiet=True)
     run("git", "worktree", "add", "--detach", d, full)
 
@@ -111,7 +112,7 @@ def write_comments(sha: str, d: str, pr: str, mode: str) -> None:
     i = shas.index(full)
     start = commits[i]["commit"]["committer"]["date"]
     end = commits[i + 1]["commit"]["committer"]["date"] if i + 1 < len(commits) else "9999"
-    if end < start:
+    if mode == "open" and end < start:
         raise RuntimeError(f"next commit's date {end} is before {start} (rebased or amended); window unknown")
     cutoff = start if mode == "before" else end
     reviews = [r for r in flat(gh(f"repos/{repo}/pulls/{pr}/reviews")) if (r.get("submitted_at") or "9999") < cutoff]
@@ -122,8 +123,10 @@ def write_comments(sha: str, d: str, pr: str, mode: str) -> None:
     else:
         kept = []
         for t in threads(repo, pr):
-            first = (t["comments"]["nodes"] or [{}])[0].get("createdAt") or "9999"
-            if first < cutoff:
+            # replies after the cutoff are the answer key, so filter every comment, not only the first
+            nodes = [c for c in t["comments"]["nodes"] if (c.get("createdAt") or "9999") < cutoff]
+            if nodes:
+                t = {**t, "comments": {"nodes": nodes}}
                 kept.append({**t, "resolved_now": True} if t["isResolved"] else t)
         out["threads"] = kept
     write(f"{d}.comments.json", json.dumps(out, indent=1))
@@ -135,8 +138,17 @@ def repo_root() -> str:
     return os.path.dirname(common)
 
 
+def require_linked(d: str) -> None:
+    # Guard before any delete: only a linked worktree, never the main checkout or a plain dir.
+    listing = run("git", "-C", repo_root(), "worktree", "list", "--porcelain")
+    paths = [os.path.realpath(line[len("worktree "):]) for line in listing.splitlines() if line.startswith("worktree ")]
+    if os.path.realpath(d) not in paths[1:]:
+        raise RuntimeError(f"{d} exists and is not a linked worktree; refusing to delete")
+
+
 def remove(d: str, quiet: bool = False) -> None:
     root = repo_root()
+    require_linked(d)
     failed = subprocess.run(["git", "-C", root, "worktree", "remove", "--force", d], capture_output=True).returncode
     shutil.rmtree(d, ignore_errors=True)
     if failed:
@@ -149,15 +161,17 @@ def remove(d: str, quiet: bool = False) -> None:
     print(f"REPLAY_REMOVED={d}")
 
 
-def step(label: str, fn, fallback_path: str | None, fallback: str) -> None:
+def step(label: str, fn, fallback_path: str | None, fallback: str) -> bool:
     try:
         fn()
+        return True
     except Exception as e:  # never fail the caller
         reason = getattr(e, "stderr", None) or str(e)
         print(f"{label}: unavailable ({str(reason).strip()[:300]})")
         if fallback_path:
             r = str(reason).strip()[:300]
             write(fallback_path, json.dumps({"unavailable": r}) + "\n" if fallback == "json" else f"unavailable ({r})\n")
+        return False
 
 
 def main() -> None:
@@ -176,9 +190,11 @@ def main() -> None:
         print("replay-at: unavailable (usage: replay-at <sha> <dir> [--base B] [--pr N --comments before|open] | --remove <dir>)")
         return
     d = os.path.abspath(a.dir)
-    step("REPLAY_WT", lambda: setup_worktree(a.sha, d), None, "")
+    if not step("REPLAY_WT", lambda: setup_worktree(a.sha, d), None, ""):
+        print("REPLAY_WT=unavailable")
+        return
     step("REPLAY_DIFF", lambda: write_diff(a.sha, d, a.base), f"{d}.diff", "text")
-    print(f"REPLAY_WT={d}" if os.path.isdir(d) else "REPLAY_WT=unavailable")
+    print(f"REPLAY_WT={d}")
     print(f"REPLAY_DIFF={d}.diff")
     if a.pr and not a.comments:
         write(f"{d}.comments.json", json.dumps({"unavailable": "--pr needs --comments before|open"}) + "\n")
