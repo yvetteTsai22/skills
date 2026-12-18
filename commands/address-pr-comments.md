@@ -22,7 +22,8 @@ replays the PR as of that head sha:
 - Step 5: no `git add` / `commit` / `push`. Write the fixes' diff to `$D/dryrun.diff`
   (`git -C "$D/wt" diff`).
 - Step 6: no CI (the gate reports it `not run (dry-run)`). The delta review runs as
-  `/pre-pr-review <PR> --delta --dry-run --at <sha>` over `$D/dryrun.diff` instead of `commits.txt`.
+  `/pre-pr-review <PR> --delta --dry-run --delta-diff "$D/dryrun.diff" --in "$D/wt"`: it reviews
+  the uncommitted fixes in this worktree, not `commits.txt`, and builds no worktree of its own.
 - Finish with `~/.claude/bin/replay-at --remove "$D/wt"`.
 
 **REQUIRED:** invoke Skill `superpowers:receiving-code-review` first and follow it for every
@@ -52,7 +53,13 @@ Make a todo list first.
 ## 0. Preflight
 
 ```bash
-PR=${ARGUMENTS:-$(gh pr view --json number -q .number)}
+set -- $ARGUMENTS
+PR=""; MANUAL=0; DRY=0; AT=""; ATSET=0
+while [ $# -gt 0 ]; do case "$1" in --manual) MANUAL=1 ;; --dry-run) DRY=1 ;;
+  --at) ATSET=1; case "${2:-}" in ""|--*) ;; *) AT=$2; shift ;; esac ;; *) PR=${1#\#} ;; esac; shift; done
+[ "$ATSET" = 1 ] && [ -z "$AT" ] && echo "AT_EMPTY: stop, --at needs a sha"
+[ -n "$AT" ] && [ "$DRY" = 0 ] && echo "AT_WITHOUT_DRY: stop, --at only runs with --dry-run"
+PR=${PR:-$(gh pr view --json number -q .number)}
 R=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 gh pr view "$PR" --json state,headRefName,headRefOid,url
 git branch --show-current
@@ -60,6 +67,7 @@ git status --short
 git fetch origin --quiet && git rev-parse HEAD @{u} 2>/dev/null
 ```
 
+- `AT_EMPTY` / `AT_WITHOUT_DRY` → stop, say so.
 - PR not `OPEN` → stop, say so.
 - Current branch ≠ PR `headRefName` → stop: "on `<x>`, PR is `<y>` — checkout first?" Don't checkout.
 - Local behind remote → warn; comments may target code you don't have. Ask before continuing.
@@ -181,7 +189,7 @@ absence you rely on (calls through a Protocol, callback, or registry can be miss
 | `moved #N` | names code in another rung `#N` of `$D/stack.txt` — tracked there, not fixed here |
 
 `moved #N` items are written to `$D/moved-<N>.md` (item id, the reviewer's text quoted, link to the
-comment) and posted on #N in step 8.3. The next `/address-pr-comments` run on #N picks them up as
+comment) and posted on #N in step 8.3, whether #N is above or below this PR. The next `/address-pr-comments` run on #N picks them up as
 a normal comment.
 
 Delegate to keep context small: `caveman:cavecrew-investigator` to locate call sites for
@@ -294,7 +302,8 @@ Post only if all hold; otherwise report and stop (pushed commits stay; nothing i
 - the last delta round has no unfixed 🔴/🟡 (deferred ones have a ticket the user approved);
 - (stack only) every prose-contract hit below has the user's call;
 - every item in `$D/items.md` has a verdict: `fix`, `push-back`, `ask`, `done`, `defer` + ticket
-  link, or `moved #N` + link. An item without one, or a "not changed here" answer with neither a
+  link, or `moved #N` with `$D/moved-<N>.md` written and #N in `$D/stack.txt` (step 8.1 posts it
+  and fills the link before any reply). An item without one, or a "not changed here" answer with neither a
   ticket nor a `moved #N`, blocks posting: list the item ids.
 
 **Prose-contract check (stack only).** Run it on the fixes **before** step 5 commits them (over
@@ -307,7 +316,8 @@ unchanged consumers in later rungs (a prompt `.md` that still parses the old for
    `error`, `name`, `type`, `data`, `value`, `result`, ...).
 2. For each later rung in `$D/stack.txt`, grep its head over the whole tree, no worktree:
    ```bash
-   SHA=$(git rev-parse "origin/<later head>")
+   git fetch origin "<later head>" --quiet
+   SHA=$(git rev-parse "origin/<later head>")   # current head, also under --at (not the head as of the replay)
    git grep -n -F -e "<value>" "$SHA" -- '*.md' '*.yml' '*.yaml' '*.json' '*.txt' <extra globs>
    ```
    `<extra globs>` are `extra_context` from `~/.claude/review-context/<repo>.json` when it exists.
@@ -324,7 +334,8 @@ the step; never from `$CLAUDE_JOB_DIR` or the scratchpad).
 
 1. In `replies.md`, replace each `{{SHA:<path>}}` with the short sha from `commits.txt`. Post
    step 8.3's downstream / moved comments first, then replace each `{{MOVED:<N>}}` with that
-   comment's link.
+   comment's link. A moved comment that failed to post → hold every reply that carries its
+   placeholder and report it; never post a reply with `{{MOVED:` left in it.
 2. Post each draft:
 
 ```bash
@@ -349,7 +360,9 @@ gh api graphql -f query='mutation($t:ID!){resolveReviewThread(input:{threadId:$t
    what that PR must change (file / symbol), with the pushed shas. If the later PR has a Linear
    ticket and the Linear MCP is available, post the same text there with a link to the GitHub
    comment. Merge `$D/moved-<n>.md` into that comment (its own "Moved from #<PR> review" items);
-   a rung with moved items and no impact still gets a comment with the moved items. Step 8.1
+   a rung with moved items and no impact still gets a comment with the moved items. A **lower**
+   rung (#N below this PR) gets no downstream check; `$D/moved-<N>.md` is posted there as its own
+   comment, "Moved from #<PR> review: …". Step 8.1
    posts this comment first, so the replies can link it. No impact and nothing
    moved → post nothing and say so in the report. This is covered by the step-2
    confirmation; still show the draft in chat before posting.

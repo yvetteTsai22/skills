@@ -69,7 +69,9 @@ now, not a re-run.
   rungs' diffs and commit subjects. Say "fixed in #N" in the final summary.
 - Read each rung's existing review comments (`gh pr view N --comments`, other people's too). A
   point a later commit in the stack answers is an intentional change, not a finding.
-- A finding that two rungs share goes on the lowest rung that introduces it, once.
+- A finding that two rungs share goes on the lowest rung that introduces it, once. When the stack
+  leg also found it, the stack leg wins: post its version on the higher rung, drop the per-rung
+  copy, and put the `see #<higher>` line on the lower rung.
 
 **Finish.** `~/.claude/bin/replay-at --remove $SCRATCHPAD/wt$N` for every `wt$N`. Then print one table: rung, PR, findings
 posted (stack-leg findings counted on the rung they were posted to), comment link. Below it, list the notable dropped findings and why (score, fixed in #N,
@@ -89,6 +91,7 @@ Replays a review without touching GitHub, e.g. to check a review change against 
   `gh pr diff` and `git worktree add` steps. That sha replaces `headRefOid` everywhere; the diff is
   `wt$N.diff`, the checkout `wt$N` (also for a single PR), and the existing review comments are
   those in `wt$N.comments.json`, not `gh pr view --comments`.
+- `--at` with no sha, or `--at` without `--dry-run` → stop and say so.
 - The final table lists the comment file paths in place of links.
 
 ## 0. Extract once
@@ -112,7 +115,7 @@ while steps 1–3 do, and costs ~30s cold, a few seconds warm.
 
 ```bash
 G="$SCRATCHPAD/pr$PR.graph.txt"
-if [ "$(git rev-parse HEAD)" = "<headRefOid from above>" ] && [ -z "$(git status --porcelain --untracked-files=no)" ]; then
+if [ "$(git rev-parse HEAD)" = "<headRefOid from above, or the --at sha>" ] && [ -z "$(git status --porcelain --untracked-files=no)" ]; then
   ~/.claude/bin/pr-review-graph --base "$(git merge-base "origin/$(gh pr view "$PR" --json baseRefName -q .baseRefName)" HEAD)" --out "$G"
 else
   echo "Graph: none (checkout is not the PR head)" > "$G"

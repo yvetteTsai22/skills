@@ -1,6 +1,6 @@
 ---
 description: Full /pr-review-grade review of the LOCAL branch — committed, unpushed, and uncommitted changes alike; pass a PR number to cover an open PR plus local work. Reports in the terminal; posts nothing.
-argument-hint: "[PR number | base-branch, default main] [--loop] [--reset] [--quick] [--delta] [--dry-run [--at <sha>]]"
+argument-hint: "[PR number | base-branch, default main] [--loop] [--reset] [--quick] [--delta] [--dry-run [--at <sha>] [--delta-diff <path> --in <worktree>]]"
 ---
 
 Review everything on this branch that isn't on the base yet, **before** opening a PR:
@@ -25,25 +25,31 @@ Make a todo list first.
 PR — pushed commits, local unpushed commits, and uncommitted changes — in one diff, so it replaces
 `/pr-review` for a fix loop that must not commit. Before extracting:
 
-Arguments: `[PR number | base-branch] [--loop] [--reset] [--quick] [--delta] [--dry-run [--at <sha>]]`. `--delta` = review only the commits `/address-pr-comments` just pushed (see "Delta mode"). `--dry-run` = a replay that leaves no trace (see "Dry run"). `--loop` = this run is one round of a
+Arguments: `[PR number | base-branch] [--loop] [--reset] [--quick] [--delta] [--dry-run [--at <sha>] [--delta-diff <path> --in <worktree>]]`. `--delta` = review only the commits `/address-pr-comments` just pushed (see "Delta mode"). `--dry-run` = a replay that leaves no trace (see "Dry run"). `--loop` = this run is one round of a
 fix loop (see "Fix loop"); `--reset` = discard the loop state and start at round 1; `--quick` = a
 cheap mid-work check (see "Quick mode"), never combined with `--loop`.
 
 ```bash
 set -- $ARGUMENTS
-TARGET=""; LOOP=0; RESET=0; QUICK=0; DELTA=0; DRY=0; AT=""
+TARGET=""; LOOP=0; RESET=0; QUICK=0; DELTA=0; DRY=0; AT=""; ATSET=0; DDIFF=""; IN=""
 # Allowlisted read-only gh wrapper; this command never writes to GitHub.
 GH=gh; ~/.claude/bin/ro-gh repo view --json name >/dev/null 2>&1 && GH=~/.claude/bin/ro-gh
 while [ $# -gt 0 ]; do case "$1" in --loop) LOOP=1 ;; --reset) RESET=1 ;; --quick) QUICK=1 ;; --delta) DELTA=1 ;;
-  --dry-run) DRY=1 ;; --at) AT=$2; shift ;; *) TARGET=$1 ;; esac; shift; done
+  --dry-run) DRY=1 ;; --at) ATSET=1; case "${2:-}" in ""|--*) ;; *) AT=$2; shift ;; esac ;;
+  --delta-diff) DDIFF=${2:-}; shift ;; --in) IN=${2:-}; shift ;; *) TARGET=$1 ;; esac; shift; done
+[ "$ATSET" = 1 ] && [ -z "$AT" ] && echo "AT_EMPTY: stop, --at needs a sha"
+[ -n "$AT$DDIFF$IN" ] && [ "$DRY" = 0 ] && echo "AT_WITHOUT_DRY: stop, --at / --delta-diff / --in only run with --dry-run"
+[ -n "$IN" ] && cd "$IN"                             # caller's worktree: every later step runs here
 [ "$DRY" = 1 ] && [ "$LOOP" = 1 ] && echo "DRY_AND_LOOP: stop, --dry-run cannot run as a loop round"
 [ "$QUICK" = 1 ] && [ "$LOOP" = 1 ] && echo "QUICK_AND_LOOP: stop, --quick cannot run as a loop round"
 if [[ "$TARGET" =~ ^#?[0-9]+$ ]]; then
   PR=${TARGET#\#}
   read -r BASE HEADREF STATE < <($GH pr view "$PR" --json baseRefName,headRefName,state -q '.baseRefName+" "+.headRefName+" "+.state')
-  [ "$(git branch --show-current)" = "$HEADREF" ] || echo "WRONG_BRANCH: on $(git branch --show-current), PR is $HEADREF"
-  git fetch origin "$HEADREF" --quiet
-  git merge-base --is-ancestor "origin/$HEADREF" HEAD || echo "BEHIND_REMOTE: origin/$HEADREF has commits HEAD lacks"
+  if [ -z "$AT$IN" ]; then                             # a replay checks out a past head on purpose
+    [ "$(git branch --show-current)" = "$HEADREF" ] || echo "WRONG_BRANCH: on $(git branch --show-current), PR is $HEADREF"
+    git fetch origin "$HEADREF" --quiet
+    git merge-base --is-ancestor "origin/$HEADREF" HEAD || echo "BEHIND_REMOTE: origin/$HEADREF has commits HEAD lacks"
+  fi
   "$GH" pr view "$PR" --json body -q .body > "$SCRATCHPAD/prepr.pr-body.md"
 fi
 ```
@@ -530,9 +536,10 @@ For replaying a past review state (PR mode). Never combined with `--loop`.
   then run every step inside `prepr.wt` (the `WRONG_BRANCH` / `BEHIND_REMOTE` checks are skipped).
   The diff is `prepr.wt.diff` (no uncommitted part); `prepr.prior-comments.md` is built from
   `prepr.wt.comments.json`. End with `~/.claude/bin/replay-at --remove "$SCRATCHPAD/prepr.wt"`.
-- With `--delta` from `/address-pr-comments --dry-run`, the delta diff is the caller's
-  `$D/dryrun.diff` (uncommitted fixes in its worktree) in place of `commits.txt`; run inside that
-  worktree.
+- `--delta-diff <path> --in <worktree>` (from `/address-pr-comments --dry-run`): the delta diff is
+  `<path>` (the caller's uncommitted fixes) in place of `commits.txt`, and every step runs in
+  `<worktree>`. These two **override** `--at`: no `replay-at` call, no worktree of its own, nothing
+  removed at the end (the caller owns the worktree). `--at`'s sha is then used only for comments.
 
 ## Quick mode (`--quick`)
 
