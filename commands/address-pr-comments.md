@@ -196,6 +196,12 @@ First launch the miss retro in the background (step 8b, "Launch"), then fix.
 - Follow repo conventions (`CLAUDE.md`, `.claude/rules/*`); a reviewer's suggestion that breaks a
   rule becomes a push-back, not a fix.
 - Run the tests touching the changed files. Report real results; red stays reported as red.
+- A fix that changes behaviour (not only structure) also updates what describes that behaviour,
+  in the same commit as the code: the symbol's or endpoint's docstring, nearby comments, docs
+  that state it, and any snapshot built from them (an OpenAPI fixture stores endpoint docstrings).
+  Grep for the old claim; a stale docstring is a miss the next reader trusts.
+- Note each fix that changes behaviour a linked spec describes (the PR's ticket cites it, or its
+  parent is a spec). Do not edit the spec here; step 8 drafts a Spec delta for it.
 
 ## 4. Draft replies
 
@@ -288,6 +294,13 @@ gh api graphql -f query='mutation($t:ID!){resolveReviewThread(input:{threadId:$t
    ticket and the Linear MCP is available, post the same text there with a link to the GitHub
    comment. No impact → post nothing and say so in the report. This is covered by the step-2
    confirmation; still show the draft in chat before posting.
+3b. **Spec delta.** For each fix noted in step 3 as changing spec-described behaviour, draft one
+   English comment for the spec ticket, headed **Spec delta**: the spec text it touches (section
+   or story number), the new behaviour, why (reviewer and thread), and the PR with the pushed
+   sha. Same format the Meeseeks agent uses for build-time deltas, so the spec owner folds both in
+   one pass. Show the draft in chat and post only after the user confirms (Linear MCP; if it is
+   unavailable, print it for the user to post). Never edit the spec body. No such fix → say "no
+   spec delta" in the report.
 4. Update the PR description: read it with `gh pr view "$PR" --json body -q .body`, replace (or
    append) the block between `<!-- review-responses -->` and `<!-- /review-responses -->` with an
    English `## Review responses` list (one line per comment: reviewer, verdict, short sha or
@@ -308,6 +321,6 @@ Every comment classified `fix` is a finding the earlier reviews on this branch l
 ## 9. Report
 
 Comments by verdict (with the option chosen), stack chain and which later rungs already covered
-what, downstream comments posted (PR / ticket links) or "no downstream impact", commits (sha + subject), push result, replies posted / failed, threads resolved, description
+what, downstream comments posted (PR / ticket links) or "no downstream impact", Spec delta comments posted (links) or "no spec delta", commits (sha + subject), push result, replies posted / failed, threads resolved, description
 updated, CI result, delta-review rounds and totals, deferred findings with tickets, files left uncommitted and why, and the miss-retro summary
 (by class / by cause, top improvement).
