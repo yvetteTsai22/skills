@@ -1,5 +1,5 @@
 ---
-description: Code review a pull request via MCP-free subagents (context-safe fork of /code-review:code-review). When the PR is a rung of a stack, reviews every open rung by default; `--single` reviews only the named PR.
+description: Code review a pull request via MCP-free subagents (context-safe fork of /code-review:code-review). When the PR is a rung of a stack, reviews every open rung by default; `--single` reviews only the named PR; `--dry-run` posts nothing.
 ---
 
 Code review the pull request given in ARGUMENTS (default: the PR for the current branch).
@@ -7,6 +7,8 @@ Code review the pull request given in ARGUMENTS (default: the PR for the current
 **Stack by default.** If the PR is a rung of a stack, review **every open rung**, bottom to top,
 and post one comment per rung (see "Stack mode" below). `--single` in ARGUMENTS turns this off
 and reviews only the named PR. Not a stack → the steps below run once, as always.
+
+`--dry-run` in ARGUMENTS → posts nothing, optionally replaying a past head sha (see "Dry run").
 
 This is a context-safe fork of `/code-review:code-review`. Two differences, and both matter:
 
@@ -63,6 +65,23 @@ now, not a re-run.
 **Finish.** `git worktree remove --force` every `wt$N`. Then print one table: rung, PR, findings
 posted, comment link. Below it, list the notable dropped findings and why (score, fixed in #N,
 answered review). Step 9's miss retro runs per rung.
+
+## Dry run (`--dry-run [--at <sha> | --at <N>=<sha> ...]`)
+
+Replays a review without touching GitHub, e.g. to check a review change against a past PR.
+
+- Every leg and verifier runs as normal. Step 1 skips the "already reviewed by you" check; step 7
+  is skipped.
+- Step 8 writes each rung's comment to `$SCRATCHPAD/pr$N.comment.md` instead of `gh pr comment`.
+  The only `gh` calls are reads (`pr view`, `pr diff`, `pr list`, `api` GETs).
+- `--at <sha>` reviews the PR as of that head sha (in stack mode, `--at <N>=<sha>` per rung; rungs
+  without one use their current head). That sha replaces `headRefOid` everywhere: the worktree is
+  `git worktree add --detach $SCRATCHPAD/wt$N <sha>` (stack mode's per-rung checkout, also used for
+  a single PR), the diff is `git diff $(git merge-base origin/<base> <sha>) <sha>` instead of
+  `gh pr diff`, and the call graph runs in that worktree. Fetch the sha first if it is missing
+  (`git fetch origin <sha>`). Existing review comments count only if created before the sha's
+  committer date.
+- The final table lists the comment file paths in place of links.
 
 ## 0. Extract once
 
@@ -210,7 +229,7 @@ precedent; copying the precedent is the finding.
 
 ## 8. Comment
 
-Post with `gh pr comment`. Write each finding using the `writing-pr-review-comments` skill:
+Post with `gh pr comment` (`--dry-run`: write to `$SCRATCHPAD/pr$N.comment.md`). Write each finding using the `writing-pr-review-comments` skill:
 severity marker on its own line, then the concrete outcome in plain words, then the mechanism with
 real line numbers, then a `Fix suggested by claude:` list. No em dashes, no mirrored clauses.
 

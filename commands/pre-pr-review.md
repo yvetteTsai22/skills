@@ -1,6 +1,6 @@
 ---
 description: Full /pr-review-grade review of the LOCAL branch — committed, unpushed, and uncommitted changes alike; pass a PR number to cover an open PR plus local work. Reports in the terminal; posts nothing.
-argument-hint: "[PR number | base-branch, default main] [--loop] [--reset] [--quick] [--delta]"
+argument-hint: "[PR number | base-branch, default main] [--loop] [--reset] [--quick] [--delta] [--dry-run [--at <sha>]]"
 ---
 
 Review everything on this branch that isn't on the base yet, **before** opening a PR:
@@ -25,16 +25,18 @@ Make a todo list first.
 PR — pushed commits, local unpushed commits, and uncommitted changes — in one diff, so it replaces
 `/pr-review` for a fix loop that must not commit. Before extracting:
 
-Arguments: `[PR number | base-branch] [--loop] [--reset] [--quick] [--delta]`. `--delta` = review only the commits `/address-pr-comments` just pushed (see "Delta mode"). `--loop` = this run is one round of a
+Arguments: `[PR number | base-branch] [--loop] [--reset] [--quick] [--delta] [--dry-run [--at <sha>]]`. `--delta` = review only the commits `/address-pr-comments` just pushed (see "Delta mode"). `--dry-run` = a replay that leaves no trace (see "Dry run"). `--loop` = this run is one round of a
 fix loop (see "Fix loop"); `--reset` = discard the loop state and start at round 1; `--quick` = a
 cheap mid-work check (see "Quick mode"), never combined with `--loop`.
 
 ```bash
 set -- $ARGUMENTS
-TARGET=""; LOOP=0; RESET=0; QUICK=0; DELTA=0
+TARGET=""; LOOP=0; RESET=0; QUICK=0; DELTA=0; DRY=0; AT=""
 # Allowlisted read-only gh wrapper; this command never writes to GitHub.
 GH=gh; ~/.claude/bin/ro-gh repo view --json name >/dev/null 2>&1 && GH=~/.claude/bin/ro-gh
-for a in "$@"; do case "$a" in --loop) LOOP=1 ;; --reset) RESET=1 ;; --quick) QUICK=1 ;; --delta) DELTA=1 ;; *) TARGET=$a ;; esac; done
+while [ $# -gt 0 ]; do case "$1" in --loop) LOOP=1 ;; --reset) RESET=1 ;; --quick) QUICK=1 ;; --delta) DELTA=1 ;;
+  --dry-run) DRY=1 ;; --at) AT=$2; shift ;; *) TARGET=$1 ;; esac; shift; done
+[ "$DRY" = 1 ] && [ "$LOOP" = 1 ] && echo "DRY_AND_LOOP: stop, --dry-run cannot run as a loop round"
 [ "$QUICK" = 1 ] && [ "$LOOP" = 1 ] && echo "QUICK_AND_LOOP: stop, --quick cannot run as a loop round"
 if [[ "$TARGET" =~ ^#?[0-9]+$ ]]; then
   PR=${TARGET#\#}
@@ -512,6 +514,20 @@ rounds only, and nothing re-runs before merge.
 - **Two delta rounds maximum** per `/address-pr-comments` run. Round 2's leftover 🔴/🟡 are not
   fixed: list them under `needs owner decision` with "follow-up ticket".
 - Never writes the clean marker (only a full or gate round does).
+
+## Dry run (`--dry-run [--at <sha>]`)
+
+For replaying a past review state (PR mode). Never combined with `--loop`.
+
+- Writes the step 4 report to `$SCRATCHPAD/prepr.findings.md` as well as printing it. No clean
+  marker, no `$LESSONS` append, no loop state, no retro file; ends without asking to fix.
+- `--at <sha>`: fetch the sha if missing, `git worktree add --detach "$SCRATCHPAD/prepr.wt" <sha>`,
+  and run every step inside it (the `WRONG_BRANCH` / `BEHIND_REMOTE` checks are skipped; the diff
+  is `git diff "$MB" <sha>`, no uncommitted part). `prepr.prior-comments.md` keeps only comments
+  created before the sha's committer date. Remove the worktree at the end.
+- With `--delta` from `/address-pr-comments --dry-run`, the delta diff is the caller's
+  `$D/dryrun.diff` (uncommitted fixes in its worktree) in place of `commits.txt`; run inside that
+  worktree.
 
 ## Quick mode (`--quick`)
 
