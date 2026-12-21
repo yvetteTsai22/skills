@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repo is
 
-Personal Claude Code content: skills, slash commands, subagents, helper scripts and two hooks. No build, no test suite. Everything is installed by symlink, so an edit here is live at once in `~/.claude/` (and `~/.agents/skills/`).
+Personal Claude Code content: skills, slash commands, subagents, helper scripts and two hooks. No build. Fake-HOME tests for the install scripts: `python3 -m unittest discover -s scripts/tests`. Everything is installed by symlink, so an edit here is live at once in `~/.claude/` (and `~/.agents/skills/`).
 
 ```bash
 scripts/link.sh --dry-run   # preview links
@@ -25,7 +25,12 @@ Run `link.sh` again after you add a new top-level entry (new skill dir, command,
 | `hooks/evolver_gene_nudge.py` | `~/.claude/hooks/` | Stop hook that nudges the agent to offer saving a lesson as an evolver Gene. Wired per project from `.claude/settings.local.json`, never globally. |
 | `rules/*.md` | `~/.claude/rules/` | Global rules loaded every session. Only rules written here; third-party rule sets (e.g. everything-claude-code `common/`) stay outside this repo. |
 | `global/CLAUDE.md` | `~/.claude/CLAUDE.md` | Global instructions. Public: no emails, account ids, private repo names or paths. Private context goes in memory or a private repo. |
+| `vendor.json` | not linked | Third-party skills pinned by repo and commit sha; `link.sh` links each skill from its `vendor/` clone. |
+| `skills-ignore.json` | not linked | `tool_managed` (never touched) and `rejected` (moved to `.link-backup/` each run, with a reason). |
+| `vendor/` | not linked | Gitignored clones of `vendor.json` repos at the pinned sha. Never commit third-party code. |
 | `crew/LINEAR-PROFILES.example.md` | not linked | Template for `~/.agents/crew/LINEAR-PROFILES.md` (untracked, holds real Linear ids) used by `wayfinder-crew`, `to-spec-crew`, `to-tickets-crew`, `octa` |
+
+After installing a new skill with any tool, follow README 「裝了新 skill 之後」 to import it (`scripts/import-skill`) or reject it before relinking.
 
 PR review system (the most interconnected part):
 - `commands/pr-review.md` and `commands/pre-pr-review.md` pre-extract context with `bin/pr-review-graph` (GitNexus call-graph digest), `bin/prepr-context` (external context, optional per-repo config at `~/.claude/review-context/<repo>.json`) and `bin/review-history` (past review sessions, for the miss retro). Agents read those files instead of fetching.
