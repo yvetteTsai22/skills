@@ -14,6 +14,8 @@ import unittest
 from pathlib import Path
 
 LINK_SH = Path(__file__).resolve().parents[1] / "link.sh"
+DIFFERENT = "內容不同，未取代"
+FAILED = "失敗"
 
 
 def snapshot(root):
@@ -61,8 +63,10 @@ class LinkShTest(unittest.TestCase):
         self._write(r / "rules/notes.txt")  # not .md: skipped
         self._write(r / "global/CLAUDE.md")
 
-    def run_link(self, *args):
+    def run_link(self, *args, path_prefix=None):
         env = dict(os.environ, HOME=str(self.home), LINK_SH_REPO=str(self.repo))
+        if path_prefix:
+            env["PATH"] = path_prefix + os.pathsep + env["PATH"]
         return subprocess.run(
             ["bash", str(LINK_SH), *args],
             env=env, capture_output=True, text=True, timeout=60,
@@ -110,17 +114,17 @@ class LinkShTest(unittest.TestCase):
         self.assertEqual(self.backup_dirs(), [])
 
     def test_real_targets_move_to_backup_keeping_parent_path(self):
-        self._write(self.home / ".claude/skills/alpha/SKILL.md", "local claude\n")
-        self._write(self.home / ".agents/skills/alpha/SKILL.md", "local agents\n")
+        self._write(self.home / ".claude/skills/alpha/SKILL.md", "alpha\n")
+        self._write(self.home / ".agents/skills/alpha/SKILL.md", "alpha\n")
         self._write(self.home / ".claude/CLAUDE.md", "old global\n")
         res = self.run_link()
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assert_linked()
         [stamp] = self.backup_dirs()
         self.assertEqual(
-            (stamp / ".claude/skills/alpha/SKILL.md").read_text(), "local claude\n")
+            (stamp / ".claude/skills/alpha/SKILL.md").read_text(), "alpha\n")
         self.assertEqual(
-            (stamp / ".agents/skills/alpha/SKILL.md").read_text(), "local agents\n")
+            (stamp / ".agents/skills/alpha/SKILL.md").read_text(), "alpha\n")
         self.assertEqual((stamp / ".claude/CLAUDE.md").read_text(), "old global\n")
         self.assertIn(f"backup  {self.home}/.claude/skills/alpha", res.stdout)
 
@@ -146,7 +150,7 @@ class LinkShTest(unittest.TestCase):
         self.assertIn("link    ", res.stdout)
 
     def test_dry_run_writes_nothing_with_existing_targets(self):
-        self._write(self.home / ".claude/skills/alpha/SKILL.md", "local\n")
+        self._write(self.home / ".claude/skills/alpha/SKILL.md", "alpha\n")
         before = snapshot(self.home)
         res = self.run_link("--dry-run")
         self.assertEqual(res.returncode, 0, res.stderr)
@@ -186,6 +190,78 @@ class LinkShTest(unittest.TestCase):
         self.assertEqual(res.returncode, 0)
         self.assertIn("Usage", res.stdout + res.stderr)
         self.assertEqual(snapshot(self.home), before)
+
+    # --- diff before replace -------------------------------------------------
+
+    def test_identical_real_dir_with_noise_is_backed_up_and_linked(self):
+        d = self.home / ".claude/skills/alpha"
+        self._write(d / "SKILL.md", "alpha\n")
+        self._write(d / ".DS_Store", "junk\n")
+        self._write(d / ".git/HEAD", "ref\n")
+        res = self.run_link()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assert_linked()
+        [stamp] = self.backup_dirs()
+        self.assertEqual((stamp / ".claude/skills/alpha/SKILL.md").read_text(), "alpha\n")
+        self.assertNotIn(DIFFERENT, res.stdout)
+
+    def test_different_real_dir_is_skipped_and_listed_with_diff_command(self):
+        d = self.home / ".claude/skills/alpha"
+        self._write(d / "SKILL.md", "local edit\n")
+        res = self.run_link()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertFalse(d.is_symlink())
+        self.assertEqual((d / "SKILL.md").read_text(), "local edit\n")
+        self.assertEqual(self.backup_dirs(), [])
+        self.assertIn(DIFFERENT, res.stdout)
+        tail = res.stdout.split(DIFFERENT, 1)[1]
+        self.assertIn(f"diff -r {self.repo}/skills/alpha {d}", tail)
+        # other skills, and the same skill in ~/.agents, still link
+        h, r = self.home, self.repo
+        for dest, src in [(h / ".claude/skills/beta", r / "skills/beta"),
+                          (h / ".agents/skills/alpha", r / "skills/alpha"),
+                          (h / ".claude/CLAUDE.md", r / "global/CLAUDE.md")]:
+            self.assertEqual(os.readlink(dest), str(src))
+
+    def test_force_replaces_only_the_named_different_dir(self):
+        for name in ("alpha", "beta"):
+            self._write(self.home / f".claude/skills/{name}/SKILL.md", "local\n")
+        res = self.run_link("--force", "alpha")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        alpha = self.home / ".claude/skills/alpha"
+        beta = self.home / ".claude/skills/beta"
+        self.assertEqual(os.readlink(alpha), str(self.repo / "skills/alpha"))
+        self.assertFalse(beta.is_symlink())
+        [stamp] = self.backup_dirs()
+        self.assertEqual((stamp / ".claude/skills/alpha/SKILL.md").read_text(), "local\n")
+        tail = res.stdout.split(DIFFERENT, 1)[1]
+        self.assertIn(str(beta), tail)
+        self.assertNotIn(str(alpha), tail)
+
+    def test_symlink_failure_is_listed_backup_kept_exit_zero(self):
+        self._write(self.home / ".claude/skills/alpha/SKILL.md", "alpha\n")
+        fakebin = Path(self._tmp.name) / "fakebin"
+        fakebin.mkdir()
+        ln = fakebin / "ln"
+        ln.write_text("#!/bin/sh\necho 'ln: simulated failure' >&2\nexit 1\n")
+        ln.chmod(0o755)
+        res = self.run_link(path_prefix=str(fakebin))
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn(FAILED, res.stdout)
+        tail = res.stdout.split(FAILED, 1)[1]
+        self.assertIn(f"{self.home}/.claude/skills/alpha", tail)
+        self.assertIn(f"{self.home}/.agents/skills/beta", tail)  # kept going
+        [stamp] = self.backup_dirs()
+        self.assertEqual((stamp / ".claude/skills/alpha/SKILL.md").read_text(), "alpha\n")
+
+    def test_dry_run_prints_same_lists_and_writes_nothing(self):
+        self._write(self.home / ".claude/skills/alpha/SKILL.md", "local\n")
+        before = snapshot(self.home)
+        res = self.run_link("--dry-run")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(snapshot(self.home), before)
+        self.assertIn(DIFFERENT, res.stdout)
+        self.assertIn(f"diff -r {self.repo}/skills/alpha", res.stdout)
 
 
 if __name__ == "__main__":
