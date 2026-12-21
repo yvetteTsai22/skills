@@ -22,6 +22,15 @@ set -euo pipefail
 # backup, the target is listed as failed (old content stays in .link-backup/)
 # and the script carries on. Always exits 0.
 #
+# skills-ignore.json (repo root, read with python3; missing means empty) lists
+# skill names or shell globs matched against top-level names in
+# ~/.claude/skills and ~/.agents/skills:
+#   tool_managed: never touched, never listed.
+#   rejected: moved to the same .link-backup/<timestamp>/ on every run, whether
+#     a real dir or a symlink, with or without a top-level SKILL.md.
+# Any other entry that has a top-level SKILL.md, does not start with a dot and
+# is not a symlink into this repo is listed at the end as 未收錄 (not moved).
+#
 # HOME and LINK_SH_REPO (default: this repo) can be overridden, so tests can
 # run the script against a temp HOME and a fixture repo.
 
@@ -34,6 +43,7 @@ DRY_RUN=0
 FORCE=()     # skill names to replace even when content differs
 DIFFERENT=() # "diff -r <src> <dest>" for skipped skill dirs
 FAILED=()    # targets whose ln -s failed
+UNTRACKED=() # skill dirs not in the repo and not in skills-ignore.json
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY_RUN=1 ;;
@@ -45,6 +55,43 @@ while [ $# -gt 0 ]; do
   shift
 done
 BACKUP="$HOME/.claude/.link-backup/$(date +%Y%m%d-%H%M%S)"
+
+# Reads skills-ignore.json into TOOL_MANAGED and REJECTED (pattern lists).
+TOOL_MANAGED=()
+REJECTED=()
+load_ignore() {
+  local file="$REPO/skills-ignore.json" kind pattern lines
+  [ -f "$file" ] || return 0
+  if ! lines="$(python3 - "$file" <<'PY'
+import json, sys
+data = json.load(open(sys.argv[1]))
+for kind in ("tool_managed", "rejected"):
+    for entry in data.get(kind, []):
+        print(kind + "\t" + entry["pattern"])
+PY
+)"; then
+    echo "warning: could not read $file; treating it as empty" >&2
+    return 0
+  fi
+  while IFS=$'\t' read -r kind pattern; do
+    [ -n "$pattern" ] || continue
+    case "$kind" in
+      tool_managed) TOOL_MANAGED+=("$pattern") ;;
+      rejected) REJECTED+=("$pattern") ;;
+    esac
+  done <<<"$lines"
+}
+
+# matches <name> <pattern>...: true if name matches any shell glob.
+matches() {
+  local name="$1" pattern
+  shift
+  for pattern in "$@"; do
+    # shellcheck disable=SC2254
+    case "$name" in $pattern) return 0 ;; esac
+  done
+  return 1
+}
 
 is_forced() {
   local name
@@ -75,13 +122,7 @@ link() {
   fi
   if [ -e "$dest" ] || [ -L "$dest" ]; then
     echo "backup  $dest"
-    if [ "$DRY_RUN" = 0 ]; then
-      # Mirror the parent path so ~/.claude/skills and ~/.agents/skills don't collide.
-      local parent
-      parent="$(dirname "$dest")"
-      mkdir -p "$BACKUP${parent#"$HOME"}"
-      mv "$dest" "$BACKUP${parent#"$HOME"}/"
-    fi
+    backup "$dest"
   fi
   echo "link    $dest -> $src"
   if [ "$DRY_RUN" = 0 ] && ! ln -s "$src" "$dest"; then
@@ -90,10 +131,44 @@ link() {
   return 0
 }
 
+# Moves dest into $BACKUP, mirroring the parent path so ~/.claude/skills and
+# ~/.agents/skills don't collide.
+backup() {
+  local dest="$1" parent
+  [ "$DRY_RUN" = 0 ] || return 0
+  parent="$(dirname "$dest")"
+  mkdir -p "$BACKUP${parent#"$HOME"}"
+  mv "$dest" "$BACKUP${parent#"$HOME"}/"
+}
+
+# Handles entries of a skills dir the repo does not own: rejected ones are
+# moved to backup, untracked ones are listed. Dot entries are skipped by the glob.
+sweep_skills_dir() {
+  local dest_dir="$1" entry name
+  for entry in "$dest_dir"/*; do
+    [ -e "$entry" ] || [ -L "$entry" ] || continue
+    name="$(basename "$entry")"
+    [ -f "$REPO/skills/$name/SKILL.md" ] && continue
+    matches "$name" ${TOOL_MANAGED[@]+"${TOOL_MANAGED[@]}"} && continue
+    if matches "$name" ${REJECTED[@]+"${REJECTED[@]}"}; then
+      echo "reject  $entry"
+      backup "$entry"
+      continue
+    fi
+    [ -f "$entry/SKILL.md" ] || continue
+    if [ -L "$entry" ]; then
+      case "$(readlink "$entry")" in "$REPO"/*) continue ;; esac
+    fi
+    UNTRACKED+=("$entry")
+  done
+}
+
 ensure_dir() {
   [ "$DRY_RUN" = 0 ] && mkdir -p "$1"
   return 0
 }
+
+load_ignore
 
 for skill in "$REPO"/skills/*/; do
   skill="${skill%/}"
@@ -102,6 +177,10 @@ for skill in "$REPO"/skills/*/; do
     ensure_dir "$dest_dir"
     link_skill "$skill" "$dest_dir/$(basename "$skill")"
   done
+done
+
+for dest_dir in "$HOME/.claude/skills" "$HOME/.agents/skills"; do
+  [ -d "$dest_dir" ] && sweep_skills_dir "$dest_dir"
 done
 
 for kind in commands agents bin hooks; do
@@ -128,6 +207,7 @@ print_list() {
   echo "$title:"
   for item in "$@"; do echo "  $item"; done
 }
+print_list "未收錄" ${UNTRACKED[@]+"${UNTRACKED[@]}"}
 print_list "內容不同，未取代" ${DIFFERENT[@]+"${DIFFERENT[@]}"}
 print_list "失敗（舊內容在 ${BACKUP}）" ${FAILED[@]+"${FAILED[@]}"}
 
