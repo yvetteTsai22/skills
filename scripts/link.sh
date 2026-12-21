@@ -31,8 +31,18 @@ set -euo pipefail
 # Any other entry that has a top-level SKILL.md, does not start with a dot and
 # is not a symlink into this repo is listed at the end as 未收錄 (not moved).
 #
-# HOME and LINK_SH_REPO (default: this repo) can be overridden, so tests can
-# run the script against a temp HOME and a fixture repo.
+# vendor.json (repo root, read with python3; missing means empty) pins
+# third-party skills: [{"repo": "<owner>/<repo>", "sha": "<commit>",
+# "skills": [{"name": ..., "path": <skill dir inside the repo>}]}]. Each repo
+# is cloned to vendor/<owner>/<repo> (gitignored), fetched only when the pinned
+# commit is missing, and checked out at that sha; never pulled. Its skills are
+# linked like skills/* and count as whitelisted. If clone or checkout fails,
+# that entry's skills are skipped, their targets left alone, and the entry is
+# listed as failed. --dry-run never clones or fetches; it prints 需 clone.
+#
+# HOME, LINK_SH_REPO (default: this repo) and LINK_SH_VENDOR_URL (default:
+# https://github.com) can be overridden, so tests can run the script against a
+# temp HOME, a fixture repo and local bare upstreams.
 
 usage() {
   echo "Usage: $(basename "$0") [--dry-run] [--force <name>]..."
@@ -80,6 +90,57 @@ PY
       rejected) REJECTED+=("$pattern") ;;
     esac
   done <<<"$lines"
+}
+
+# Reads vendor.json into VENDOR_NAMES (whitelist) and VENDOR_SKILLS
+# ("name<TAB>src" for entries whose clone is at the pinned sha).
+VENDOR_URL="${LINK_SH_VENDOR_URL:-https://github.com}"
+VENDOR_NAMES=()
+VENDOR_SKILLS=()
+load_vendor() {
+  local file="$REPO/vendor.json" lines repo sha names paths i
+  [ -f "$file" ] || return 0
+  if ! lines="$(python3 - "$file" <<'PY'
+import json, sys
+for e in json.load(open(sys.argv[1])):
+    skills = e.get("skills", [])
+    print("\t".join([e["repo"], e["sha"],
+                     " ".join(s["name"] for s in skills),
+                     " ".join(s["path"] for s in skills)]))
+PY
+)"; then
+    echo "warning: could not read $file; treating it as empty" >&2
+    return 0
+  fi
+  while IFS=$'\t' read -r repo sha names paths; do
+    [ -n "$repo" ] || continue
+    read -r -a names <<<"$names"
+    read -r -a paths <<<"$paths"
+    VENDOR_NAMES+=(${names[@]+"${names[@]}"})
+    checkout_vendor "$repo" "$sha" || continue
+    for i in "${!names[@]}"; do
+      VENDOR_SKILLS+=("${names[$i]}"$'\t'"$REPO/vendor/$repo/${paths[$i]}")
+    done
+  done <<<"$lines"
+}
+
+# checkout_vendor <owner/repo> <sha>: true when vendor/<owner>/<repo> is at
+# sha. Clones when missing, fetches only when the commit is missing.
+checkout_vendor() {
+  local repo="$1" sha="$2" dir="$REPO/vendor/$1"
+  if [ "$DRY_RUN" = 1 ]; then
+    [ -d "$dir/.git" ] && return 0
+    echo "需 clone $repo@$sha -> $dir"
+    return 1
+  fi
+  if { [ -d "$dir/.git" ] || git clone -q "$VENDOR_URL/$repo.git" "$dir" >&2; } \
+    && { git -C "$dir" cat-file -e "$sha^{commit}" 2>/dev/null \
+      || git -C "$dir" fetch -q origin >&2; } \
+    && git -C "$dir" -c advice.detachedHead=false checkout -q "$sha" >&2; then
+    return 0
+  fi
+  FAILED+=("vendor $repo@$sha (clone or checkout failed)")
+  return 1
 }
 
 # matches <name> <pattern>...: true if name matches any shell glob.
@@ -149,6 +210,7 @@ sweep_skills_dir() {
     [ -e "$entry" ] || [ -L "$entry" ] || continue
     name="$(basename "$entry")"
     [ -f "$REPO/skills/$name/SKILL.md" ] && continue
+    matches "$name" ${VENDOR_NAMES[@]+"${VENDOR_NAMES[@]}"} && continue
     matches "$name" ${TOOL_MANAGED[@]+"${TOOL_MANAGED[@]}"} && continue
     if matches "$name" ${REJECTED[@]+"${REJECTED[@]}"}; then
       echo "reject  $entry"
@@ -169,6 +231,7 @@ ensure_dir() {
 }
 
 load_ignore
+load_vendor
 
 for skill in "$REPO"/skills/*/; do
   skill="${skill%/}"
@@ -176,6 +239,18 @@ for skill in "$REPO"/skills/*/; do
   for dest_dir in "$HOME/.claude/skills" "$HOME/.agents/skills"; do
     ensure_dir "$dest_dir"
     link_skill "$skill" "$dest_dir/$(basename "$skill")"
+  done
+done
+
+for entry in ${VENDOR_SKILLS[@]+"${VENDOR_SKILLS[@]}"}; do
+  name="${entry%%$'\t'*}" src="${entry#*$'\t'}"
+  if [ ! -f "$src/SKILL.md" ]; then
+    FAILED+=("vendor $name: no SKILL.md at $src")
+    continue
+  fi
+  for dest_dir in "$HOME/.claude/skills" "$HOME/.agents/skills"; do
+    ensure_dir "$dest_dir"
+    link_skill "$src" "$dest_dir/$name"
   done
 done
 
