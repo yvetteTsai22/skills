@@ -1,0 +1,138 @@
+[
+  {
+    "repo": "tt-a1i/archify",
+    "sha": "35b223035dc0f99287838ed3d51f9ac373877ffe",
+    "skills": [
+      {
+        "name": "archify",
+        "path": "archify"
+      }
+    ]
+  },
+  {
+    "repo": "Dodaios/ste80-humanizer",
+    "sha": "cec946b5cd81ebe39f90b7a308c5f8d0e9419791",
+    "skills": [
+      {
+        "name": "ste80-humanizer",
+        "path": "."
+      }
+    ]
+  },
+  {
+    "repo": "mattpocock/skills",
+    "sha": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+    "skills": [
+      {
+        "name": "codebase-design",
+        "path": "skills/engineering/codebase-design"
+      },
+      {
+        "name": "wayfinder",
+        "path": "skills/engineering/wayfinder"
+      },
+      {
+        "name": "to-spec",
+        "path": "skills/engineering/to-spec"
+      },
+      {
+        "name": "to-tickets",
+        "path": "skills/engineering/to-tickets"
+      },
+      {
+        "name": "retro",
+        "path": "skills/engineering/retro"
+      },
+      {
+        "name": "setup-matt-pocock-skills",
+        "path": "skills/engineering/setup-matt-pocock-skills"
+      },
+      {
+        "name": "grill-me",
+        "path": "skills/productivity/grill-me"
+      }
+    ]
+  },
+  {
+    "repo": "stablyai/orca",
+    "sha": "a59e51bf63a384b7943bf3e9195bd425c7fc3a7b",
+    "skills": [
+      {
+        "name": "orca-cli",
+        "path": "skills/orca-cli"
+      },
+      {
+        "name": "orca-linear",
+        "path": "skills/orca-linear"
+      },
+      {
+        "name": "orchestration",
+        "path": "skills/orchestration"
+      }
+    ]
+  },
+  {
+    "repo": "virgiliojr94/book-to-skill",
+    "sha": "9baabdea8d47218fd7041d11df57949bd5da656e",
+    "skills": [
+      {
+        "name": "book-to-skill",
+        "path": "."
+      }
+    ]
+  },
+  {
+    "repo": "cnemri/google-genai-skills",
+    "sha": "7277476f9229d4d50bb363b63041a8c2cd4bef26",
+    "skills": [
+      {
+        "name": "google-adk-python",
+        "path": "skills/google-adk-python"
+      },
+      {
+        "name": "google-developer-knowledge",
+        "path": "skills/google-developer-knowledge"
+      }
+    ]
+  },
+  {
+    "repo": "vercel-labs/skills",
+    "sha": "fbf1a44bbc4ba991ba6efdba08580f82dbbb8c75",
+    "skills": [
+      {
+        "name": "find-skills",
+        "path": "skills/find-skills"
+      }
+    ]
+  },
+  {
+    "repo": "JimLiu/baoyu-skills",
+    "sha": "bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+    "skills": [
+      {
+        "name": "baoyu-infographic",
+        "path": "skills/baoyu-infographic"
+      }
+    ]
+  },
+  {
+    "repo": "affaan-m/everything-claude-code",
+    "sha": "08f738b77c34b0d0bd652a035cf755607b7479db",
+    "skills": [
+      {
+        "name": "article-writing",
+        "path": "skills/article-writing"
+      }
+    ]
+  },
+  {
+    "repo": "kkoppenhaver/cc-nano-banana",
+    "sha": "3b136993b1218c3f3bb5d1489b3c1ecb441dc842",
+    "skills": [
+      {
+        "name": "nano-banana",
+        "path": "."
+      }
+    ]
+  }
+]
