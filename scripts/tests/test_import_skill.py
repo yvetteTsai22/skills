@@ -89,6 +89,34 @@ class ImportSkillTest(VendorTest):
         self.assertNotEqual(res.returncode, 0)
         self.assertFalse((self.repo / "vendor.json").exists())
 
+    def test_from_with_two_matches_prefers_top_level_skills_dir(self):
+        # ECC keeps mirrors under .agents/, docs/<lang>/, plugins/; skills/<name> is the real one.
+        sha = self.make_upstream("acme/ecc", {"skills/delta/SKILL.md": "1\n",
+                                              "docs/ja/skills/delta/SKILL.md": "2\n"})
+        res = self.run_import("delta", "--from", "acme/ecc")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(self.vendor(), [self.entry(sha, repo="acme/ecc", name="delta",
+                                                    path="skills/delta")])
+
+    def test_from_root_skill_with_matching_name_uses_dot(self):
+        sha = self.make_upstream("acme/solo", {"SKILL.md": "---\nname: solo\n---\n"})
+        res = self.run_import("solo", "--from", "acme/solo")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(self.vendor(), [self.entry(sha, repo="acme/solo", name="solo", path=".")])
+
+    def test_from_root_skill_with_other_name_fails(self):
+        self.make_upstream("acme/solo", {"SKILL.md": "---\nname: other\n---\n"})
+        res = self.run_import("solo", "--from", "acme/solo")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertFalse((self.repo / "vendor.json").exists())
+
+    def test_stale_lock_path_falls_back_to_search_with_warning(self):
+        self.write_lock({"gamma": self.lock_entry(path="old/gamma/SKILL.md")})
+        res = self.run_import("gamma")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("old/gamma", res.stderr)
+        self.assertEqual(self.vendor(), [self.entry(self.sha1)])
+
     def test_from_unreachable_repo_fails(self):
         res = self.run_import("delta", "--from", "acme/missing")
         self.assertNotEqual(res.returncode, 0)

@@ -1,0 +1,494 @@
+{
+  "tool_managed": [
+    {
+      "pattern": "gitnexus-*",
+      "tool": "GitNexus"
+    },
+    {
+      "pattern": "find-docs",
+      "tool": "Context7"
+    }
+  ],
+  "rejected": [
+    {
+      "pattern": "archify-review",
+      "reason": "Vercel CLI 安裝，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "brandkit",
+      "reason": "Vercel CLI 安裝，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "c4-architecture",
+      "reason": "Vercel CLI 安裝，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "cli-hub-meta-skill",
+      "reason": "Vercel CLI 安裝，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "computer-use",
+      "reason": "Vercel CLI 安裝，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "darwin-skill",
+      "reason": "Vercel CLI 安裝，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "design-taste-frontend",
+      "reason": "Vercel CLI 安裝，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "frontend-design",
+      "reason": "Vercel CLI 安裝，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "high-end-visual-design",
+      "reason": "Vercel CLI 安裝，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "redesign-existing-projects",
+      "reason": "Vercel CLI 安裝，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "slidev",
+      "reason": "Vercel CLI 安裝，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "teach",
+      "reason": "Vercel CLI 安裝，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "gws-docs",
+      "reason": "Vercel CLI 安裝，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "gws-drive",
+      "reason": "Vercel CLI 安裝，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "gws-gmail",
+      "reason": "Vercel CLI 安裝，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "gws-shared",
+      "reason": "Vercel CLI 安裝，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "gws-slides",
+      "reason": "Vercel CLI 安裝，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "claude-api",
+      "reason": "無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "agent-development",
+      "reason": "無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "claude-devfleet",
+      "reason": "無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "cli-anything-notebooklm",
+      "reason": "無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "orca-computer-use",
+      "reason": "無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "project-guidelines-example",
+      "reason": "無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "synced",
+      "reason": "claude.ai 同步 skill 的容器目錄，不收（TSA-317 第 8 點）"
+    },
+    {
+      "pattern": "source-command-*",
+      "reason": "ECC 的指令轉 skill，不收（TSA-316）"
+    },
+    {
+      "pattern": "agent-harness-construction",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "agentic-engineering",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "ai-first-engineering",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "ai-regression-testing",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "android-clean-architecture",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "api-design",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "autonomous-loops",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "backend-patterns",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "blueprint",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "clickhouse-io",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "coding-standards",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "compose-multiplatform-patterns",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "configure-ecc",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "content-engine",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "content-hash-cache-pattern",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "continuous-agent-loop",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "continuous-learning",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "continuous-learning-v2",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "cost-aware-llm-pipeline",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "cpp-coding-standards",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "cpp-testing",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "crosspost",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "data-scraper-agent",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "database-migrations",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "deep-research",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "deployment-patterns",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "django-patterns",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "django-security",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "django-tdd",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "django-verification",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "dmux-workflows",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "docker-patterns",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "e2e-testing",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "enterprise-agent-ops",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "eval-harness",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "exa-search",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "fal-ai-media",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "foundation-models-on-device",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "frontend-patterns",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "frontend-slides",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "golang-patterns",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "golang-testing",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "investor-materials",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "investor-outreach",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "iterative-retrieval",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "java-coding-standards",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "jpa-patterns",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "kotlin-coroutines-flows",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "kotlin-exposed-patterns",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "kotlin-ktor-patterns",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "kotlin-patterns",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "kotlin-testing",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "laravel-patterns",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "laravel-plugin-discovery",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "laravel-security",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "laravel-tdd",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "laravel-verification",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "liquid-glass-design",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "market-research",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "mcp-server-patterns",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "nanoclaw-repl",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "nutrient-document-processing",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "perl-patterns",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "perl-security",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "perl-testing",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "plankton-code-quality",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "postgres-patterns",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "prompt-optimizer",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "python-patterns",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "python-testing",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "ralphinho-rfc-pipeline",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "regex-vs-llm-structured-text",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "rust-patterns",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "rust-testing",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "search-first",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "security-review",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "security-scan",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "skill-stocktake",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "springboot-patterns",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "springboot-security",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "springboot-tdd",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "springboot-verification",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "strategic-compact",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "swift-actor-persistence",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "swift-concurrency-6-2",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "swift-protocol-di-testing",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "swiftui-patterns",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "tdd-workflow",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "team-builder",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "token-budget-advisor",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "verification-loop",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "video-editing",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "videodb",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "visa-doc-translate",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    },
+    {
+      "pattern": "x-api",
+      "reason": "ECC，無使用紀錄（TSA-286）"
+    }
+  ]
+}

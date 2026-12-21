@@ -5,8 +5,11 @@ Usage: import-skill <name> [--from <owner/repo>] [--mine]
 
 Source, first match wins:
   1. ~/.agents/.skill-lock.json has <name>: its source is the repo, its
-     skillPath gives the skill dir.
-  2. --from <owner/repo>: the repo must hold exactly one <name>/SKILL.md.
+     skillPath gives the skill dir. A stale skillPath (upstream moved the
+     skill) warns and falls back to searching by name, as --from does.
+  2. --from <owner/repo>: the repo must hold one <name>/SKILL.md; when it
+     holds several, skills/<name> wins. A root SKILL.md counts when its
+     frontmatter name is <name>.
   3. --mine: copies ~/.claude/skills/<name> (or ~/.agents/skills/<name>) to
      skills/<name>/. The original stays; the next link.sh swaps it for a
      symlink once the content matches.
@@ -128,11 +131,24 @@ def find_skill(clone, sha, name):
     files = git("ls-tree", "-r", "--name-only", sha, cwd=clone).splitlines()
     hits = [f[: -len("/SKILL.md")] for f in files if f.endswith(f"/{name}/SKILL.md")]
     hits += [name] if f"{name}/SKILL.md" in files else []
+    if not hits and "SKILL.md" in files and root_skill_named(clone, sha, name):
+        return "."
     if not hits:
         fail(f"no {name}/SKILL.md in {clone} at {sha}")
+    if len(hits) > 1 and f"skills/{name}" in hits:
+        return f"skills/{name}"  # the canonical copy; others are mirrors (e.g. ECC docs/<lang>/)
     if len(hits) > 1:
         fail(f"{name} found more than once in {clone}: {', '.join(sorted(hits))}")
     return hits[0]
+
+
+def root_skill_named(clone, sha, name):
+    text = git("show", f"{sha}:SKILL.md", cwd=clone)
+    return re.search(rf"^name:\s*[\"']?{re.escape(name)}[\"']?\s*$", text, re.M) is not None
+
+
+def has_skill_md(clone, sha, path):
+    return git_ok("cat-file", "-e", f"{sha}:{'' if path == '.' else path + '/'}SKILL.md", cwd=clone)
 
 
 def import_vendor(name, repo, path, folder_hash):
@@ -144,9 +160,12 @@ def import_vendor(name, repo, path, folder_hash):
     sha = existing["sha"] if existing else head
     if existing and sha != head:
         warn(f"{repo} is pinned at {sha}, upstream HEAD is {head}; keeping the pin")
+    if path is not None and not has_skill_md(clone, sha, path):
+        warn(f"lock skillPath {path} has no SKILL.md in {repo}@{sha}; searching by name")
+        path = None
     if path is None:
         path = find_skill(clone, sha, name)
-    if not git_ok("cat-file", "-e", f"{sha}:{'' if path == '.' else path + '/'}SKILL.md", cwd=clone):
+    if not has_skill_md(clone, sha, path):
         fail(f"no SKILL.md at {path} in {repo}@{sha}")
     if folder_hash:
         tree = git("rev-parse", f"{sha}:{'' if path == '.' else path}", cwd=clone)
