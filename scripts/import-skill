@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""Imports a skill that link.sh lists as 未收錄 into this repo.
+
+Usage: import-skill <name> [--from <owner/repo>] [--mine]
+
+Source, first match wins:
+  1. ~/.agents/.skill-lock.json has <name>: its source is the repo, its
+     skillPath gives the skill dir.
+  2. --from <owner/repo>: the repo must hold exactly one <name>/SKILL.md.
+  3. --mine: copies ~/.claude/skills/<name> (or ~/.agents/skills/<name>) to
+     skills/<name>/. The original stays; the next link.sh swaps it for a
+     symlink once the content matches.
+Nothing else: error. Never searches GitHub.
+
+Vendor sources are cloned to vendor/<owner>/<repo> and pinned at the
+upstream HEAD. If the repo is already in vendor.json, the skill joins that
+entry and the pinned sha stays; a warning is printed when HEAD differs. A
+lock skillFolderHash that differs from the skill's tree at HEAD also warns.
+vendor.json is written last, only after the skill is found in the clone.
+
+This is a user command, not a helper: on failure it prints why and exits 1.
+HOME, LINK_SH_REPO and LINK_SH_VENDOR_URL are overridable, as in link.sh.
+"""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+REPO = Path(os.environ.get("LINK_SH_REPO") or Path(__file__).resolve().parents[1])
+VENDOR_URL = os.environ.get("LINK_SH_VENDOR_URL", "https://github.com")
+HOME = Path.home()
+USAGE = "Usage: import-skill <name> [--from <owner/repo>] [--mine]"
+NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+REPO_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
+
+
+class ImportFailed(Exception):
+    pass
+
+
+def fail(msg):
+    raise ImportFailed(msg)
+
+
+def warn(msg):
+    print(f"warning: {msg}", file=sys.stderr)
+
+
+def git(*args, cwd=None):
+    res = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    if res.returncode != 0:
+        fail(f"git {' '.join(args)} failed: {res.stderr.strip()}")
+    return res.stdout.strip()
+
+
+def git_ok(*args, cwd=None):
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True).returncode == 0
+
+
+def parse_args(argv):
+    name, source, mine = None, None, False
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg == "--from":
+            if i + 1 >= len(argv):
+                fail(USAGE)
+            source = argv[i + 1]
+            i += 1
+        elif arg == "--mine":
+            mine = True
+        elif arg.startswith("-") or name is not None:
+            fail(USAGE)
+        else:
+            name = arg
+        i += 1
+    if name is None or (source and mine):
+        fail(USAGE)
+    if not NAME_RE.match(name):
+        fail(f"invalid skill name: {name}")
+    if source and not REPO_RE.match(source):
+        fail(f"--from wants <owner/repo>, got: {source}")
+    return name, source, mine
+
+
+def load_json(path, default):
+    if not path.exists():
+        return default
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError) as e:
+        fail(f"cannot read {path}: {e}")
+
+
+def lock_entry(name):
+    skills = load_json(HOME / ".agents/.skill-lock.json", {}).get("skills", {})
+    return skills.get(name)
+
+
+def check_not_imported(name, vendor):
+    if (REPO / "skills" / name / "SKILL.md").exists():
+        fail(f"{name} is already in skills/")
+    for e in vendor:
+        if any(s["name"] == name for s in e.get("skills", [])):
+            fail(f"{name} is already in vendor.json ({e['repo']})")
+
+
+def ensure_clone(repo):
+    """Clones vendor/<repo> if missing, fetches otherwise. Returns (dir, head sha)."""
+    url = f"{VENDOR_URL}/{repo}.git"
+    dest = REPO / "vendor" / repo
+    if not (dest / ".git").is_dir():
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        git("clone", "-q", url, str(dest))
+    else:
+        git("fetch", "-q", "origin", cwd=dest)
+    head = git("ls-remote", url, "HEAD").split()
+    if not head:
+        fail(f"{url} has no HEAD")
+    return dest, head[0]
+
+
+def find_skill(clone, sha, name):
+    files = git("ls-tree", "-r", "--name-only", sha, cwd=clone).splitlines()
+    hits = [f[: -len("/SKILL.md")] for f in files if f.endswith(f"/{name}/SKILL.md")]
+    hits += [name] if f"{name}/SKILL.md" in files else []
+    if not hits:
+        fail(f"no {name}/SKILL.md in {clone} at {sha}")
+    if len(hits) > 1:
+        fail(f"{name} found more than once in {clone}: {', '.join(sorted(hits))}")
+    return hits[0]
+
+
+def import_vendor(name, repo, path, folder_hash):
+    vendor_file = REPO / "vendor.json"
+    vendor = load_json(vendor_file, [])
+    check_not_imported(name, vendor)
+    clone, head = ensure_clone(repo)
+    existing = next((e for e in vendor if e["repo"] == repo), None)
+    sha = existing["sha"] if existing else head
+    if existing and sha != head:
+        warn(f"{repo} is pinned at {sha}, upstream HEAD is {head}; keeping the pin")
+    if path is None:
+        path = find_skill(clone, sha, name)
+    if not git_ok("cat-file", "-e", f"{sha}:{'' if path == '.' else path + '/'}SKILL.md", cwd=clone):
+        fail(f"no SKILL.md at {path} in {repo}@{sha}")
+    if folder_hash:
+        tree = git("rev-parse", f"{sha}:{'' if path == '.' else path}", cwd=clone)
+        if tree != folder_hash:
+            warn(f"skillFolderHash {folder_hash} in the lock file differs from "
+                 f"{repo}@{sha}:{path} ({tree}); the installed copy is not this commit")
+    skill = {"name": name, "path": path}
+    if existing:
+        new_vendor = [dict(e, skills=e["skills"] + [skill]) if e is existing else e
+                      for e in vendor]
+    else:
+        new_vendor = vendor + [{"repo": repo, "sha": sha, "skills": [skill]}]
+    vendor_file.write_text(json.dumps(new_vendor, indent=2, ensure_ascii=False) + "\n")
+    print(f"vendor.json: {name} -> {repo}@{sha}:{path}")
+
+
+def import_mine(name):
+    check_not_imported(name, load_json(REPO / "vendor.json", []))
+    src = next((d / name for d in (HOME / ".claude/skills", HOME / ".agents/skills")
+                if (d / name).exists()), None)
+    if src is None:
+        fail(f"{name} not found in ~/.claude/skills or ~/.agents/skills")
+    src = src.resolve()
+    if not (src / "SKILL.md").is_file():
+        fail(f"{src} has no SKILL.md")
+    dest = REPO / "skills" / name
+    if dest.exists():
+        fail(f"{dest} already exists")
+    shutil.copytree(src, dest, ignore=shutil.ignore_patterns(".git", ".DS_Store"))
+    if not (dest / "SKILL.md").is_file():
+        fail(f"copy to {dest} has no SKILL.md")
+    print(f"copied {src} -> {dest}; run scripts/link.sh to replace the original")
+
+
+def main(argv):
+    name, source, mine = parse_args(argv)
+    lock = lock_entry(name)
+    if lock:
+        path = os.path.dirname(lock["skillPath"]) or "."
+        import_vendor(name, lock["source"], path, lock.get("skillFolderHash"))
+    elif source:
+        import_vendor(name, source, None, None)
+    elif mine:
+        import_mine(name)
+    else:
+        fail(f"{name} is not in ~/.agents/.skill-lock.json; "
+             "pass --from <owner/repo> or --mine")
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except ImportFailed as e:
+        print(f"import-skill: {e}", file=sys.stderr)
+        sys.exit(1)
