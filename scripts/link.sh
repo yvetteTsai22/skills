@@ -14,10 +14,27 @@ set -euo pipefail
 # An existing real file or directory at a target path is moved to
 # ~/.claude/.link-backup/<timestamp>/ before it is replaced, never deleted.
 # Run with --dry-run to see what would change.
+#
+# HOME and LINK_SH_REPO (default: this repo) can be overridden, so tests can
+# run the script against a temp HOME and a fixture repo.
 
-REPO="$(cd "$(dirname "$0")/.." && pwd)"
+usage() {
+  echo "Usage: $(basename "$0") [--dry-run] [--force <name>]..."
+}
+
+REPO="${LINK_SH_REPO:-$(cd "$(dirname "$0")/.." && pwd)}"
 DRY_RUN=0
-[ "${1:-}" = "--dry-run" ] && DRY_RUN=1
+FORCE=()  # skill names; consumed by a later change
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run) DRY_RUN=1 ;;
+    --force)
+      if [ $# -lt 2 ]; then usage; exit 0; fi
+      FORCE+=("$2"); shift ;;
+    *) usage; exit 0 ;;
+  esac
+  shift
+done
 BACKUP="$HOME/.claude/.link-backup/$(date +%Y%m%d-%H%M%S)"
 
 link() {
@@ -40,24 +57,29 @@ link() {
   return 0
 }
 
+ensure_dir() {
+  [ "$DRY_RUN" = 0 ] && mkdir -p "$1"
+  return 0
+}
+
 for skill in "$REPO"/skills/*/; do
   skill="${skill%/}"
   [ -f "$skill/SKILL.md" ] || continue
   for dest_dir in "$HOME/.claude/skills" "$HOME/.agents/skills"; do
-    mkdir -p "$dest_dir"
+    ensure_dir "$dest_dir"
     link "$skill" "$dest_dir/$(basename "$skill")"
   done
 done
 
 for kind in commands agents bin hooks; do
-  mkdir -p "$HOME/.claude/$kind"
+  ensure_dir "$HOME/.claude/$kind"
   for file in "$REPO/$kind"/*; do
     [ -f "$file" ] || continue
     link "$file" "$HOME/.claude/$kind/$(basename "$file")"
   done
 done
 
-mkdir -p "$HOME/.claude/rules"
+ensure_dir "$HOME/.claude/rules"
 for file in "$REPO"/rules/*.md; do
   [ -f "$file" ] || continue
   link "$file" "$HOME/.claude/rules/$(basename "$file")"
