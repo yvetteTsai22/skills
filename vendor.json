@@ -54,6 +54,10 @@
       {
         "name": "grilling",
         "path": "skills/productivity/grilling"
+      },
+      {
+        "name": "domain-modeling",
+        "path": "skills/engineering/domain-modeling"
       }
     ]
   },
