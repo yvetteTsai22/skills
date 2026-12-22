@@ -50,6 +50,22 @@
       {
         "name": "grill-me",
         "path": "skills/productivity/grill-me"
+      },
+      {
+        "name": "grilling",
+        "path": "skills/productivity/grilling"
+      },
+      {
+        "name": "domain-modeling",
+        "path": "skills/engineering/domain-modeling"
+      },
+      {
+        "name": "research",
+        "path": "skills/engineering/research"
+      },
+      {
+        "name": "prototype",
+        "path": "skills/engineering/prototype"
       }
     ]
   },
