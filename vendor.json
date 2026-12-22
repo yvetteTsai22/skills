@@ -58,6 +58,10 @@
       {
         "name": "domain-modeling",
         "path": "skills/engineering/domain-modeling"
+      },
+      {
+        "name": "research",
+        "path": "skills/engineering/research"
       }
     ]
   },
