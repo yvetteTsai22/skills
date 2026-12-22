@@ -62,6 +62,10 @@
       {
         "name": "research",
         "path": "skills/engineering/research"
+      },
+      {
+        "name": "prototype",
+        "path": "skills/engineering/prototype"
       }
     ]
   },
