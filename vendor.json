@@ -50,6 +50,10 @@
       {
         "name": "grill-me",
         "path": "skills/productivity/grill-me"
+      },
+      {
+        "name": "grilling",
+        "path": "skills/productivity/grilling"
       }
     ]
   },
