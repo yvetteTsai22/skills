@@ -141,6 +141,15 @@ class VendorTest(LinkShTest):
         res = self.run_link()
         self.assertEqual(res.stdout, "")
 
+    def test_force_matches_root_path_skill_by_name(self):
+        sha = self.make_upstream("acme/solo", {"SKILL.md": "s1\n"})
+        self.write_vendor([self.entry(sha, repo="acme/solo", name="solo", path=".")])
+        self._write(self.home / ".agents/skills/solo/SKILL.md", "old\n")
+        res = self.run_link("--force", "solo")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertNotIn("content differs", res.stdout)
+        self.assertEqual((self.home / ".agents/skills/solo/SKILL.md").read_text(), "s1\n")
+
     def test_missing_vendor_json_is_empty(self):
         res = self.run_link()
         self.assertEqual(res.returncode, 0, res.stderr)

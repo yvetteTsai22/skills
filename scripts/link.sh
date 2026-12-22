@@ -168,7 +168,7 @@ link_skill() {
   local src="$1" dest="$2"
   if [ -d "$dest" ] && [ ! -L "$dest" ] \
     && ! diff -rq -x .git -x .DS_Store "$src" "$dest" >/dev/null 2>&1 \
-    && ! is_forced "$(basename "$src")"; then
+    && ! is_forced "$(basename "$dest")"; then
     echo "skip    $dest (content differs)"
     DIFFERENT+=("diff -r $src $dest")
     return 0
